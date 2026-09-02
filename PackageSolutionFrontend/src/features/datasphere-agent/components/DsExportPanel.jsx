@@ -80,7 +80,8 @@ function DsExportPanel({ onExport, onPreview, onSpaceConnectionChange }) {
 
       <p style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6 }}>
         Review the applied changes in the graph. Once you are satisfied with the
-        Impact and Lineage Analysis, download the updated JSON bundle.
+        Impact and Lineage Analysis, download the updated Objects file.
+
       </p>
 
       {/* Preview button */}

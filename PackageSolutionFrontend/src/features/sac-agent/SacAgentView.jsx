@@ -56,7 +56,20 @@ const SacAgentView = ({ collapseSidebar }) => {
   const [targetDashboardPage, setTargetDashboardPage] = useState(null);
   const [editingKpiId, setEditingKpiId] = useState(null);
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const exportMenuRef = useRef(null);
   const blueprintRef = useRef(null);
+
+  // Close export dropdown when clicking outside
+  useEffect(() => {
+    if (!showExportMenu) return;
+    const handleClickOutside = (e) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target)) {
+        setShowExportMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showExportMenu]);
 
   useEffect(() => {
     if (showCustomChartModal) {
@@ -878,12 +891,12 @@ const SacAgentView = ({ collapseSidebar }) => {
                     {/* Hide Export dropdown in Showcase mode */}
                     {!storyData.pages?.[0]?.widgets?.[0]?.id?.includes('showcase') && (
                       <div 
+                        ref={exportMenuRef}
                         className="export-dropdown-wrapper" 
                         style={{ position: 'relative', marginLeft: 8 }}
-                        onMouseLeave={() => setShowExportMenu(false)}
                       >
                         <button
-                          onClick={() => setShowExportMenu(!showExportMenu)}
+                          onClick={() => setShowExportMenu(prev => !prev)}
                           style={{ 
                             display: 'flex', 
                             alignItems: 'center', 
@@ -912,7 +925,7 @@ const SacAgentView = ({ collapseSidebar }) => {
                             position: 'absolute',
                             top: '100%',
                             right: 0,
-                            marginTop: '8px',
+                            paddingTop: '4px',
                             background: '#ffffff',
                             border: '1px solid #e2e8f0',
                             borderRadius: '8px',

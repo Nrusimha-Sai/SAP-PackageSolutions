@@ -20,6 +20,7 @@ export default function useDsAgent() {
   /* ── preview state ── */
   const [showPreview, setShowPreview] = useState(false);
   const [previewData, setPreviewData] = useState(null);
+  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   const [previewSearch, setPreviewSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [matchCount, setMatchCount] = useState(0);
@@ -183,12 +184,15 @@ export default function useDsAgent() {
   // removed handleGithubExport
 
   const handlePreview = useCallback(async () => {
+    setIsPreviewLoading(true);
     try {
       const data = await api.getState();
       setPreviewData(data);
       setShowPreview(true);
     } catch (err) {
       setError('Preview failed: ' + (err.response?.data?.detail || err.message));
+    } finally {
+      setIsPreviewLoading(false);
     }
   }, []);
 
@@ -237,6 +241,7 @@ export default function useDsAgent() {
     // preview
     showPreview,
     previewData,
+    isPreviewLoading,
     previewSearch,
     setPreviewSearch,
     debouncedSearch,

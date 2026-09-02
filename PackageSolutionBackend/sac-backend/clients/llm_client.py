@@ -26,6 +26,8 @@ def _call_gemini(model: str, system_prompt: str, user_prompt: str) -> str:
     }
     
     response = requests.post(url, headers={"Content-Type": "application/json"}, json=payload, timeout=30)
+    if not response.ok:
+        raise ValueError(f"Gemini HTTP {response.status_code}: {response.text[:400]}")
     response.raise_for_status()
     
     data = response.json()
@@ -55,6 +57,9 @@ def _call_openai_compatible(url: str, api_key: str, model: str, system_prompt: s
     }
     
     response = requests.post(url, headers=headers, json=payload, timeout=30)
+    if not response.ok:
+        raise ValueError(f"OpenAI-compatible ({url}) HTTP {response.status_code}: {response.text[:400]}")
+
     response.raise_for_status()
     
     data = response.json()

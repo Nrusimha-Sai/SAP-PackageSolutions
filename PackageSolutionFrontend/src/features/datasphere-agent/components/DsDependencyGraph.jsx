@@ -311,6 +311,7 @@ function DsDependencyGraph({ data }) {
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         nodesDraggable={false}
+        nodesConnectable={false}
         fitView
       >
         <Background color="var(--border-glass)" gap={16} />

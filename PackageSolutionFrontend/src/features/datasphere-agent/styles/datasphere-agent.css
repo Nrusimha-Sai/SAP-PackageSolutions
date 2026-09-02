@@ -1,8 +1,39 @@
 /* ================================================================
-   Datasphere Agent – Module-scoped Styles
+   Datasphere Agent - Module-scoped Styles
    Namespaced under .ds-agent-root to avoid global leakage.
    Uses PackageSolution CSS variables throughout.
 ================================================================ */
+
+/* ── Enterprise Preview Loading Screen ── */
+
+.ds-preview-spinner {
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--border-glass);
+  border-top-color: var(--blue-6);
+  border-radius: 50%;
+  animation: ds-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes ds-spin {
+  to { transform: rotate(360deg); }
+}
+
+.ds-preview-topbar {
+  height: 100%;
+  width: 40%;
+  background: var(--blue-6);
+  animation: ds-topbar 1.4s ease-in-out infinite;
+}
+
+@keyframes ds-topbar {
+  0%   { transform: translateX(-100%); }
+  60%  { transform: translateX(260%); }
+  100% { transform: translateX(260%); }
+}
+
+
 
 /* ── ReactFlow overrides ── */
 .ds-agent-root .react-flow__controls {
@@ -42,10 +73,84 @@
   background: var(--blue-5);
 }
 
-/* ── Preview modal: stack panels on mobile ── */
-@media (max-width: 768px) {
+/* ══════════════════════════════════════════════
+   DS Diff Preview Modal — component styles
+══════════════════════════════════════════════ */
+
+/* Search highlight mark */
+.ds-diff-panel mark.ds-search-mark {
+  background: var(--ds-warning, #facc15);
+  color: #000;
+  border-radius: 3px;
+  padding: 0 2px;
+  font-weight: 600;
+}
+
+/* Panel scrollbar */
+.ds-diff-panel::-webkit-scrollbar { width: 6px; height: 6px; }
+.ds-diff-panel::-webkit-scrollbar-track { background: transparent; }
+.ds-diff-panel::-webkit-scrollbar-thumb { background: var(--border-glass); border-radius: 99px; }
+.ds-diff-panel::-webkit-scrollbar-thumb:hover { background: var(--blue-5); }
+
+/* Mobile tab bar — hidden on desktop */
+.ds-mobile-tabs {
+  display: none !important;
+}
+.ds-tab-btn {
+  flex: 1;
+  padding: 10px 0;
+  border: none;
+  background: var(--bg-strip);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+.ds-tab-btn.ds-tab-active {
+  color: var(--blue-6);
+  background: var(--bg-card);
+  border-bottom-color: var(--blue-6);
+}
+
+/* Desktop: show side-by-side */
+.ds-preview-panels {
+  grid-template-columns: 1fr 1fr !important;
+}
+
+/* ── Mobile ≤ 700px ── */
+@media (max-width: 700px) {
+  .ds-mobile-tabs {
+    display: flex !important;
+    border-bottom: 1px solid var(--border-glass);
+  }
+
   .ds-preview-panels {
     grid-template-columns: 1fr !important;
+  }
+
+  .ds-panel-wrapper {
+    border-right: none !important;
+  }
+
+  .ds-hide-mobile {
+    display: none !important;
+  }
+
+  .ds-diff-stats,
+  .ds-change-nav,
+  .ds-search-bar {
+    display: none !important;
+  }
+
+  .ds-kb-hint {
+    display: none !important;
+  }
+
+  .ds-legend-bar {
+    height: auto !important;
+    padding: 6px 12px !important;
   }
 }
 

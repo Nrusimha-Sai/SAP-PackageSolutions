@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Undo2, Redo2 } from 'lucide-react';
+
 import { FiAlertCircle } from 'react-icons/fi';
 
 import useDsAgent from './hooks/useDsAgent';
@@ -27,6 +28,7 @@ const DatasphereAgentView = ({ sharedFile, setSharedFile, collapseSidebar }) => 
     clearError,
     uploadedFileName,
     showPreview,
+    isPreviewLoading,
     previewSearch,
     setPreviewSearch,
     debouncedSearch,
@@ -49,6 +51,7 @@ const DatasphereAgentView = ({ sharedFile, setSharedFile, collapseSidebar }) => 
   const [isExportModalOpen, setIsExportModalOpen] = React.useState(false);
 
   const handleExportClick = () => {
+    collapseSidebar?.();
     setIsExportModalOpen(true);
   };
 
@@ -60,10 +63,10 @@ const DatasphereAgentView = ({ sharedFile, setSharedFile, collapseSidebar }) => 
   }, [sharedFile, handleFileUpload, setSharedFile]);
 
   React.useEffect(() => {
-    if (showPreview) {
+    if (showPreview || isPreviewLoading) {
       collapseSidebar?.();
     }
-  }, [showPreview, collapseSidebar]);
+  }, [showPreview, isPreviewLoading, collapseSidebar]);
 
   return (
     <div
@@ -183,7 +186,7 @@ const DatasphereAgentView = ({ sharedFile, setSharedFile, collapseSidebar }) => 
                 cursor: 'pointer'
               }}
             >
-              Download Output JSON
+              Download Updated Objects File
             </button>
             */}
 
@@ -364,6 +367,70 @@ const DatasphereAgentView = ({ sharedFile, setSharedFile, collapseSidebar }) => 
           </div>
         </div>
       </div>
+
+      {/* ── Preview Loading Overlay (enterprise) ── */}
+      {isPreviewLoading && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 999,
+            background: 'rgba(0,0,0,0.45)',
+            backdropFilter: 'blur(4px)',
+            WebkitBackdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          {/* Thin progress line at very top of viewport */}
+          <div style={{
+            position: 'absolute',
+            top: 0, left: 0, right: 0,
+            height: 3,
+            background: 'var(--bg-input)',
+            overflow: 'hidden',
+          }}>
+            <div className="ds-preview-topbar" />
+          </div>
+
+          {/* Card */}
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 16,
+              padding: '32px 48px',
+              background: 'var(--bg-modal)',
+              border: '1px solid var(--border-modal)',
+              borderRadius: 8,
+              boxShadow: '0 8px 32px rgba(0,0,0,0.4)',
+              minWidth: 260,
+            }}
+          >
+            {/* Single CSS spinner */}
+            <div className="ds-preview-spinner" />
+
+            <div style={{ textAlign: 'center' }}>
+              <div style={{
+                fontSize: 14,
+                fontWeight: 600,
+                color: 'var(--text-primary)',
+                marginBottom: 4,
+              }}>
+                Loading Preview
+              </div>
+              <div style={{
+                fontSize: 12,
+                color: 'var(--text-muted)',
+              }}>
+                Fetching data…
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Preview Modal ── */}
       <DsPreviewModal

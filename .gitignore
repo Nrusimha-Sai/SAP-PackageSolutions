@@ -42,7 +42,7 @@ venv/
 env/
 .env_py/
 ENV/
-
+.env.production
 # Jupyter Notebooks
 .ipynb_checkpoints/
 
