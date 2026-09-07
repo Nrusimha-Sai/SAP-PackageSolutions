@@ -3,104 +3,239 @@ import ReactECharts from 'echarts-for-react';
 import { Loader2 } from 'lucide-react';
 import { useTheme } from '../../../context/ThemeContext';
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4'];
+const REGIONS = ['North America', 'Europe', 'Asia Pacific', 'Latin America', 'Middle East'];
+const PRODUCTS = ['Product Alpha', 'Product Beta', 'Product Gamma', 'Product Delta', 'Product Epsilon', 'Product Zeta'];
+const STAGES = ['Awareness', 'Interest', 'Consideration', 'Intent', 'Purchase'];
+
+// Generates a smooth upward-trending series with slight noise
+const trendSeries = (base, count, growth = 0.08, noise = 0.12) => {
+  return Array.from({ length: count }, (_, i) => {
+    const trend = base * Math.pow(1 + growth, i);
+    const jitter = trend * noise * (Math.random() - 0.5);
+    return Math.round(trend + jitter);
+  });
+};
+
 const generateMockData = (dimensions, measures, type) => {
   if (dimensions.length === 0) dimensions = ['Category'];
   if (measures.length === 0) measures = ['Value'];
 
   const t = type.toLowerCase();
-  const categories = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'];
 
-  // Specialty Mock Data
+  // ── SANKEY ────────────────────────────────────────────────────────────────
   if (t === 'sankey') {
-    const d1 = dimensions[0] || 'Source';
-    const d2 = dimensions[1] || 'Target';
     return [
-      { source: `${d1} A`, target: `${d2} 1`, value: 100 },
-      { source: `${d1} A`, target: `${d2} 2`, value: 40 },
-      { source: `${d1} B`, target: `${d2} 1`, value: 80 },
-      { source: `${d1} B`, target: `${d2} 3`, value: 50 },
-      { source: `${d2} 1`, target: 'Outcome X', value: 60 },
-      { source: `${d2} 1`, target: 'Outcome Y', value: 40 },
+      { source: 'Direct',      target: 'Enterprise',  value: 420 },
+      { source: 'Direct',      target: 'SMB',         value: 310 },
+      { source: 'Partner',     target: 'Enterprise',  value: 280 },
+      { source: 'Partner',     target: 'Mid-Market',  value: 190 },
+      { source: 'Organic',     target: 'SMB',         value: 240 },
+      { source: 'Organic',     target: 'Mid-Market',  value: 160 },
+      { source: 'Enterprise',  target: 'Closed Won',  value: 580 },
+      { source: 'SMB',         target: 'Closed Won',  value: 390 },
+      { source: 'Mid-Market',  target: 'Closed Won',  value: 270 },
+      { source: 'Enterprise',  target: 'Closed Lost', value: 120 },
     ];
   }
+
+  // ── HEAT MAP ───────────────────────────────────────────────────────────────
   if (t === 'heat_map') {
-    const d1 = dimensions[0] || 'X';
-    const d2 = dimensions[1] || 'Y';
-    const xVals = [`${d1} 1`, `${d1} 2`, `${d1} 3`, `${d1} 4`, `${d1} 5`, `${d1} 6`];
-    const yVals = [`${d2} A`, `${d2} B`, `${d2} C`, `${d2} D`, `${d2} E`, `${d2} F`, `${d2} G`];
+    const xVals = MONTHS.slice(0, 6).map(m => m);
+    const yVals = REGIONS.slice(0, 5);
     const data = [];
-    for (let i = 0; i < xVals.length; i++) {
-      for (let j = 0; j < yVals.length; j++) {
-        data.push([i, j, Math.round(Math.random() * 10)]);
-      }
-    }
+    yVals.forEach((_, j) => {
+      xVals.forEach((_, i) => {
+        // Simulate regional seasonality
+        const base = 300 + j * 80 + i * 50;
+        data.push([i, j, Math.round(base + Math.random() * 200)]);
+      });
+    });
     return { data, x: xVals, y: yVals };
   }
+
+  // ── BOX PLOT ───────────────────────────────────────────────────────────────
   if (t === 'box_plot') {
     return [
-      [850, 740, 900, 1070, 930, 850, 950, 980, 980, 880, 1000, 980],
-      [960, 940, 960, 940, 880, 800, 850, 880, 900, 840, 830, 790],
-      [890, 810, 810, 820, 800, 770, 760, 740, 750, 760, 910, 920],
-      [890, 840, 780, 810, 760, 810, 790, 810, 820, 850, 870, 870]
-    ];
-  }
-  if (t === 'tree_map' || t === 'marimekko') {
-    const d1 = dimensions[0] || 'Category';
-    const d2 = dimensions[1] || d1;
-    return [
-      { name: `${d1} A`, value: 40, children: [{ name: `${d2} X`, value: 20 }, { name: `${d2} Y`, value: 20 }] },
-      { name: `${d1} B`, value: 30, children: [{ name: `${d2} X`, value: 15 }, { name: `${d2} Y`, value: 15 }] },
-      { name: `${d1} C`, value: 20 },
-    ];
-  }
-  if (t === 'waterfall') {
-    const d1 = dimensions[0] || 'Step';
-    return [
-      { name: 'Start', value: 900 },
-      { name: `${d1} 1`, value: 345 },
-      { name: `${d1} 2`, value: -393 },
-      { name: `${d1} 3`, value: 108 },
-      { name: `${d1} 4`, value: -154 },
-      { name: `${d1} 5`, value: 135 },
-      { name: 'End', value: 941 }
+      [620, 710, 790, 870, 980],
+      [700, 760, 840, 920, 1050],
+      [580, 680, 760, 830, 940],
+      [650, 730, 810, 900, 1010],
+      [690, 780, 850, 940, 1070],
     ];
   }
 
-  // Standard Mock Data
+  // ── TREE MAP / MARIMEKKO ───────────────────────────────────────────────────
+  if (t === 'tree_map' || t === 'marimekko') {
+    return [
+      { name: 'Technology',    value: 380, children: [{ name: 'SaaS', value: 200 }, { name: 'Hardware', value: 180 }] },
+      { name: 'Finance',       value: 270, children: [{ name: 'Banking', value: 150 }, { name: 'Insurance', value: 120 }] },
+      { name: 'Healthcare',    value: 210, children: [{ name: 'Pharma', value: 130 }, { name: 'Devices', value: 80 }] },
+      { name: 'Retail',        value: 160, children: [{ name: 'Online', value: 100 }, { name: 'In-Store', value: 60 }] },
+      { name: 'Manufacturing', value: 120 },
+      { name: 'Energy',        value: 90 },
+    ];
+  }
+
+  // ── WATERFALL ──────────────────────────────────────────────────────────────
+  if (t === 'waterfall') {
+    return [
+      { name: 'Opening Balance', value: 8200 },
+      { name: 'New Sales',       value: 3400 },
+      { name: 'Upsells',         value: 1200 },
+      { name: 'Refunds',         value: -620 },
+      { name: 'Ops Cost',        value: -1800 },
+      { name: 'Marketing',       value: -940 },
+      { name: 'Closing Balance', value: 9440 },
+    ];
+  }
+
+  // ── FUNNEL ────────────────────────────────────────────────────────────────
+  if (t === 'funnel') {
+    const d0 = dimensions[0] || 'Stage';
+    const m0 = measures[0] || 'Conversion';
+    return STAGES.map((s, i) => ({
+      [d0]: s,
+      [m0]: Math.round(10000 * Math.pow(0.62, i)),
+    }));
+  }
+
+  // ── GAUGE ─────────────────────────────────────────────────────────────────
+  if (t === 'gauge') {
+    // Gauge uses fixed data — pass a placeholder array
+    return [{ [dimensions[0] || 'Score']: 'KPI', [measures[0] || 'Value']: 74 }];
+  }
+
+  // ── RADAR ─────────────────────────────────────────────────────────────────
+  if (t === 'radar') {
+    const cats = ['Sales', 'Marketing', 'Operations', 'Support', 'R&D', 'Finance'];
+    const d0 = dimensions[0] || 'Month';
+    const makeRadarRow = (label, bases) => {
+      const row = { [d0]: label };
+      measures.forEach((m, i) => { row[m] = bases[i % bases.length] + Math.round(Math.random() * 100); });
+      return row;
+    };
+    // Return 6 data points for the radar polygon
+    return cats.map((c, i) => {
+      const row = { [d0]: c };
+      measures.forEach((m, mi) => { row[m] = 400 + (i * 60) + (mi * 80) + Math.round(Math.random() * 120); });
+      return row;
+    });
+  }
+
+  // ── BUBBLE / SCATTERPLOT / CLUSTER BUBBLE ──────────────────────────────────
+  if (['bubble', 'scatterplot', 'cluster_bubble', 'scatter'].includes(t)) {
+    const m0 = measures[0] || 'Revenue';
+    const m1 = measures[1] || 'Profit';
+    return PRODUCTS.map((p, i) => ({
+      [dimensions[0] || 'Product']: p,
+      [m0]: 200 + i * 140 + Math.round(Math.random() * 200),
+      [m1]: 50 + i * 90 + Math.round(Math.random() * 150),
+    }));
+  }
+
+  // ── HISTOGRAM ─────────────────────────────────────────────────────────────
+  if (t === 'histogram') {
+    const bins = ['0-200', '200-400', '400-600', '600-800', '800-1000', '1000+'];
+    const freqs = [12, 38, 64, 48, 27, 11]; // bell-ish distribution
+    return bins.map((b, i) => ({
+      [dimensions[0] || 'Price Range']: b,
+      [measures[0] || 'Frequency']: freqs[i],
+    }));
+  }
+
+  // ── PIE / DONUT ───────────────────────────────────────────────────────────
+  if (t === 'pie' || t === 'donut') {
+    const slices = ['North America', 'Europe', 'Asia Pacific', 'Latin America', 'Middle East'];
+    const vals   = [38, 27, 21, 9, 5]; // realistic regional splits that sum to 100
+    return slices.map((s, i) => ({
+      [dimensions[0] || 'Region']: s,
+      [measures[0] || 'Sales']: vals[i],
+    }));
+  }
+
+  // ── TABLE ─────────────────────────────────────────────────────────────────
+  if (t === 'table') {
+    const customers = ['Acme Corp', 'Global Tech', 'Pacific Rim', 'Euro Partners', 'Summit Ltd', 'Apex Industries'];
+    return customers.map((c, i) => {
+      const row = { [dimensions[0] || 'Customer']: c };
+      if (dimensions[1]) row[dimensions[1]] = PRODUCTS[i % PRODUCTS.length];
+      measures.forEach((m, mi) => {
+        row[m] = mi === 0
+          ? Math.round(10000 + Math.random() * 90000)
+          : Math.round(20 + Math.random() * 480);
+      });
+      return row;
+    });
+  }
+
+  // ── TIME SERIES / LINE / AREA / STACKED AREA ──────────────────────────────
+  if (['time_series', 'line', 'area', 'stacked_area'].includes(t)) {
+    const mths = MONTHS.slice(0, 12);
+    return mths.map((m, i) => {
+      const row = { [dimensions[0] || 'Month']: m };
+      measures.forEach((meas, mi) => {
+        // Each measure starts at a different base for visual separation
+        row[meas] = trendSeries(300 + mi * 120, 12, 0.06, 0.15)[i];
+      });
+      return row;
+    });
+  }
+
+  // ── COMBINATION / PARETO ──────────────────────────────────────────────────
+  if (['combination_column_line', 'combination_stacked_column_line', 'pareto'].includes(t)) {
+    const cats = ['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6'];
+    const barVals  = [520, 740, 680, 860, 790, 930];
+    const lineVals = [52, 72, 80, 87, 92, 97]; // cumulative % for pareto
+    return cats.map((c, i) => {
+      const row = { [dimensions[0] || 'Quarter']: c };
+      row[measures[0] || 'Revenue'] = barVals[i];
+      if (measures[1]) row[measures[1]] = lineVals[i];
+      return row;
+    });
+  }
+
+  // ── STACKED BAR / BAR-COLUMN / DEFAULT ────────────────────────────────────
+  const categories =
+    t.includes('time') || (dimensions[0] || '').toLowerCase() === 'month'
+      ? MONTHS.slice(0, 6)
+      : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'];
+
   const mockPool = {
-    CUSTOMER: ['Domestic US Customer 1', 'Domestic Customer US 3', 'Global Partner A', 'Enterprise Corp', 'SMB LLC', 'Retail Direct'],
-    PRODUCT: ['TG11', 'TG12', 'TG13', 'TG14', 'TG15', 'TG16'],
-    SALESORDER: ['0000000011', '0000000009', '0000000010', '0000000068', '0200000000', '0000000012'],
-    SALESORDERITEM: ['000010', '000020', '000030', '000040', '000050', '000060']
+    CUSTOMER:      ['Acme Corp', 'Global Tech', 'Pacific Rim', 'Euro Partners', 'SMB Direct', 'Apex Industries'],
+    PRODUCT:       ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta'],
+    REGION:        ['North America', 'Europe', 'APAC', 'LATAM', 'MEA', 'Other'],
+    STAGE:         STAGES,
+    MONTH:         MONTHS.slice(0, 6),
+    QUARTER:       ['Q1', 'Q2', 'Q3', 'Q4', 'Q1', 'Q2'],
+    CATEGORY:      ['Technology', 'Finance', 'Healthcare', 'Retail', 'Energy', 'Manufacturing'],
+    'PRICE RANGE': ['0-200', '200-400', '400-600', '600-800', '800-1k', '1k+'],
   };
 
-  const data = [];
-  categories.forEach((cat, idx) => {
+  return categories.map((cat, idx) => {
     const row = {};
     dimensions.forEach((d, dIdx) => {
       if (!d || typeof d !== 'string') return;
-      const dUpper = d.toUpperCase();
-      if (dIdx === 0 && !mockPool[dUpper]) {
-        row[d] = `${dUpper} ${idx + 1}`;
-      } else if (mockPool[dUpper]) {
-        row[d] = mockPool[dUpper][idx % mockPool[dUpper].length];
-      } else {
-        row[d] = `Cat-${idx + 1}`;
-      }
+      const key = d.toUpperCase();
+      row[d] = mockPool[key]
+        ? mockPool[key][idx % mockPool[key].length]
+        : dIdx === 0
+          ? cat
+          : `Sub-${String.fromCharCode(65 + idx)}`;
     });
 
     measures.forEach((m, mIdx) => {
       if (!m || typeof m !== 'string') return;
-      if (t === 'pareto' && mIdx === 1) {
-        row[m] = Math.round(Math.random() * 100); 
-      } else {
-        row[m] = Math.round(Math.random() * 1000) + 100;
-      }
+      // Give each measure a distinct, growing baseline so stacked charts look natural
+      const base = 200 + mIdx * 120;
+      row[m] = trendSeries(base, 6, 0.07, 0.2)[idx];
     });
-    data.push(row);
+
+    return row;
   });
-  return data;
 };
+
 
 const SacWidgetRenderer = ({ widget, mockDataset }) => {
   const { theme } = useTheme();
@@ -142,17 +277,34 @@ const SacWidgetRenderer = ({ widget, mockDataset }) => {
   }, [JSON.stringify(dims), JSON.stringify(meas), t]);
 
   const mockData = React.useMemo(() => {
+    // Specialty types (sankey, heat_map, box_plot, tree_map, waterfall) use
+    // the generator directly — their data shape is completely different from
+    // a flat row array, so the real SAC dataset would never fit anyway.
+    const specialtyTypes = ['sankey', 'heat_map', 'box_plot', 'tree_map', 'marimekko', 'waterfall', 'funnel', 'gauge', 'radar', 'histogram', 'bubble', 'cluster_bubble', 'scatterplot', 'scatter'];
+    if (specialtyTypes.includes(t)) {
+      return generateMockData(dims, meas, t);
+    }
+
+    // For standard chart types, try to use the real SAC dataset —
+    // but only if at least one binding key actually exists in the data.
     let baseMock = mockDataset;
     if (mockDataset && !Array.isArray(mockDataset)) {
       const sourceModel = widget.dataSource?.modelId || widget.source_model;
-      if (sourceModel && mockDataset[sourceModel]) {
-        baseMock = mockDataset[sourceModel];
-      } else {
-        baseMock = Object.values(mockDataset)[0]; 
-      }
+      baseMock = (sourceModel && mockDataset[sourceModel])
+        ? mockDataset[sourceModel]
+        : Object.values(mockDataset)[0];
     }
-    return baseMock || generateMockData(dims, meas, t);
+
+    // Validate: does the candidate dataset actually contain our dimension / measure keys?
+    const allKeys = [...dims, ...meas];
+    const dataIsCompatible =
+      Array.isArray(baseMock) &&
+      baseMock.length > 0 &&
+      allKeys.some(k => k in baseMock[0]);
+
+    return dataIsCompatible ? baseMock : generateMockData(dims, meas, t);
   }, [JSON.stringify(dims), JSON.stringify(meas), t, mockDataset, widget.source_model]);
+
 
   if (loading) {
     return (
@@ -530,19 +682,37 @@ const SacWidgetRenderer = ({ widget, mockDataset }) => {
       }];
       break;
 
-    case 'funnel':
-      option.tooltip = { trigger: 'item', formatter: '{a} <br/>{b} : {c}%' };
+    case 'funnel': {
+      const funnelData = (Array.isArray(mockData) ? mockData : []).map(d => ({
+        name: d[dims[0]] || 'Stage',
+        value: d[meas[0]] || 0
+      }));
+      const fMax = Math.max(...funnelData.map(d => d.value), 1);
+      option.tooltip = {
+        trigger: 'item',
+        formatter: (params) => `${params.name}<br/><b>${Number(params.value).toLocaleString()}</b>`
+      };
+      option.legend = { bottom: 0, type: 'scroll', textStyle: { color: textMutedColor } };
       option.series = [{
-        name: meas[0] || 'Funnel',
+        name: meas[0] || 'Conversion',
         type: 'funnel',
-        left: '10%', top: 60, bottom: 60, width: '80%',
-        min: 0, max: 1200, minSize: '0%', maxSize: '100%',
+        left: '8%', top: 30, bottom: 40, width: '84%',
+        min: 0, max: fMax, minSize: '8%', maxSize: '100%',
         sort: 'descending',
-        gap: 2,
-        label: { show: true, position: 'inside', color: '#fff' },
-        data: chartData.map(d => ({ name: d[dims[0]], value: d[meas[0]] }))
+        gap: 3,
+        label: {
+          show: true,
+          position: 'inside',
+          color: '#fff',
+          fontWeight: 700,
+          fontSize: 12,
+          formatter: (params) => `${params.name}\n${Number(params.value).toLocaleString()}`
+        },
+        itemStyle: { borderColor: 'transparent', borderWidth: 0 },
+        data: funnelData
       }];
       break;
+    }
 
     case 'tree_map':
     case 'marimekko': {
@@ -562,69 +732,65 @@ const SacWidgetRenderer = ({ widget, mockDataset }) => {
     }
 
     case 'heat_map': {
-      let hmData, xVals, yVals, maxVal;
-      if (Array.isArray(mockData) && mockData.length > 0 && !mockData.data) {
-        const d1 = dims[0] || 'X';
-        const d2 = dims[1] || dims[0] || 'Y';
-        const m = meas[0] || 'Value';
-        xVals = Array.from(new Set(chartData.map(d => String(d[d1]))));
-        yVals = Array.from(new Set(chartData.map(d => String(d[d2]))));
-        
-        const aggMap = {};
-        mockData.forEach(d => {
-           const xIdx = xVals.indexOf(String(d[d1]));
-           const yIdx = yVals.indexOf(String(d[d2]));
-           const key = `${xIdx}-${yIdx}`;
-           if (!aggMap[key]) {
-               aggMap[key] = [xIdx, yIdx, 0];
-           }
-           aggMap[key][2] += (d[m] || 0);
-        });
-        hmData = Object.values(aggMap);
-        maxVal = Math.max(...hmData.map(d => d[2]), 10);
-      } else {
-        hmData = mockData.data || [];
-        xVals = mockData.x || [];
-        yVals = mockData.y || [];
-        maxVal = 10;
-      }
-      option.tooltip = { position: 'top' };
-      option.grid = { left: '15%', height: '50%', top: '10%' };
-      option.xAxis = { 
-        type: 'category', 
-        data: xVals, 
-        splitArea: { show: true },
-        axisLine: { lineStyle: { color: splitLineColor } },
-        axisLabel: { color: textMutedColor }
+      // Our generator returns { data: [[xi,yi,val],...], x: [...], y: [...] }
+      // Real SAC data (array of row objects) is blocked upstream for this type.
+      const hmRaw = mockData && !Array.isArray(mockData) ? mockData : { data: [], x: [], y: [] };
+      const hmData = hmRaw.data || [];
+      const xVals  = hmRaw.x   || [];
+      const yVals  = hmRaw.y   || [];
+      const maxVal = hmData.length > 0 ? Math.max(...hmData.map(d => d[2]), 1) : 800;
+
+      option.tooltip = {
+        position: 'top',
+        formatter: (params) => {
+          const xLabel = xVals[params.value[0]] || params.value[0];
+          const yLabel = yVals[params.value[1]] || params.value[1];
+          return `${yLabel} / ${xLabel}<br/><b>${Number(params.value[2]).toLocaleString()}</b>`;
+        }
       };
-      option.yAxis = { 
-        type: 'category', 
-        data: yVals, 
-        splitArea: { show: true },
+      option.grid = { left: '18%', right: '5%', top: '8%', bottom: '22%', containLabel: true };
+      option.xAxis = {
+        type: 'category',
+        data: xVals,
+        splitArea: { show: true, areaStyle: { color: isDark ? ['rgba(27,144,255,0.04)', 'rgba(27,144,255,0.08)'] : ['rgba(0,0,0,0.02)', 'rgba(0,0,0,0.05)'] } },
         axisLine: { lineStyle: { color: splitLineColor } },
-        axisLabel: { color: textMutedColor }
+        axisLabel: { color: textMutedColor, fontSize: 11 }
       };
-      option.visualMap = { 
-        min: 0, 
-        max: maxVal, 
-        calculable: true, 
-        orient: 'horizontal', 
-        left: 'center', 
-        bottom: '15%',
-        textStyle: { color: textMutedColor }
+      option.yAxis = {
+        type: 'category',
+        data: yVals,
+        splitArea: { show: true, areaStyle: { color: isDark ? ['rgba(27,144,255,0.04)', 'rgba(27,144,255,0.08)'] : ['rgba(0,0,0,0.02)', 'rgba(0,0,0,0.05)'] } },
+        axisLine: { lineStyle: { color: splitLineColor } },
+        axisLabel: { color: textMutedColor, fontSize: 11 }
+      };
+      option.visualMap = {
+        min: 0,
+        max: maxVal,
+        calculable: true,
+        orient: 'horizontal',
+        left: 'center',
+        bottom: '2%',
+        itemWidth: 14,
+        itemHeight: 100,
+        textStyle: { color: textMutedColor, fontSize: 10 },
+        inRange: { color: isDark
+          ? ['#0f172a', '#1e3a5f', '#1B90FF', '#60c8ff']
+          : ['#eff6ff', '#bfdbfe', '#3b82f6', '#1d4ed8'] }
       };
       option.series = [{
-        name: meas[0] || 'Value',
+        name: meas[0] || 'Sales',
         type: 'heatmap',
         data: hmData,
-        label: { 
-          show: true, 
+        label: {
+          show: true,
+          fontSize: 10,
+          fontWeight: 600,
           formatter: (params) => {
-             const val = params.value[2];
-             return val > 1000 ? (val / 1000).toFixed(1) + 'k' : val;
+            const val = params.value[2];
+            return val >= 1000 ? (val / 1000).toFixed(1) + 'k' : val;
           }
         },
-        emphasis: { itemStyle: { shadowBlur: 10, shadowColor: 'rgba(0, 0, 0, 0.5)' } }
+        emphasis: { itemStyle: { shadowBlur: 12, shadowColor: 'rgba(27,144,255,0.5)' } }
       }];
       break;
     }

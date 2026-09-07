@@ -21,11 +21,13 @@ def _call_gemini(model: str, system_prompt: str, user_prompt: str) -> str:
             "parts": [{"text": user_prompt}]
         }],
         "generationConfig": {
-            "responseMimeType": "application/json"
+            "responseMimeType": "application/json",
+            "temperature": 0,
+            "maxOutputTokens": 8192
         }
     }
     
-    response = requests.post(url, headers={"Content-Type": "application/json"}, json=payload, timeout=30)
+    response = requests.post(url, headers={"Content-Type": "application/json"}, json=payload, timeout=90)
     if not response.ok:
         raise ValueError(f"Gemini HTTP {response.status_code}: {response.text[:400]}")
     response.raise_for_status()
@@ -53,10 +55,12 @@ def _call_openai_compatible(url: str, api_key: str, model: str, system_prompt: s
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt}
         ],
-        "response_format": {"type": "json_object"}
+        "response_format": {"type": "json_object"},
+        "temperature": 0,
+        "max_tokens": 8192
     }
     
-    response = requests.post(url, headers=headers, json=payload, timeout=30)
+    response = requests.post(url, headers=headers, json=payload, timeout=90)
     if not response.ok:
         raise ValueError(f"OpenAI-compatible ({url}) HTTP {response.status_code}: {response.text[:400]}")
 

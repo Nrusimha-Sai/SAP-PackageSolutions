@@ -19,6 +19,37 @@ const CHART_TYPES = [
   'scatterplot', 'cluster_bubble', 'radar', 'funnel', 'sankey', 'table'
 ];
 
+/**
+ * Returns chart-type-appropriate default dimension/measure labels
+ * so newly added custom charts render with meaningful, aesthetic mock data.
+ */
+const getDefaultBindingsForType = (type) => {
+  const t = type.toLowerCase();
+  // Two-measure charts
+  if (['combination_column_line', 'combination_stacked_column_line', 'pareto', 'bubble', 'scatterplot', 'cluster_bubble'].includes(t)) {
+    return { dimensions: ['Month'], measures: ['Revenue', 'Target'] };
+  }
+  if (t === 'heat_map') return { dimensions: ['Region', 'Quarter'], measures: ['Sales'] };
+  if (t === 'sankey')   return { dimensions: ['Source', 'Destination'], measures: ['Volume'] };
+  if (t === 'radar')    return { dimensions: ['Month'], measures: ['Revenue', 'Cost', 'Profit'] };
+  if (t === 'waterfall') return { dimensions: ['Stage'], measures: ['Amount'] };
+  if (t === 'tree_map' || t === 'marimekko') return { dimensions: ['Category', 'Sub-Category'], measures: ['Value'] };
+  if (t === 'box_plot') return { dimensions: ['Product'], measures: ['Price'] };
+  if (t === 'funnel')   return { dimensions: ['Stage'], measures: ['Conversion'] };
+  if (t === 'gauge')    return { dimensions: ['Score'], measures: ['Achievement'] };
+  if (t === 'bullet')   return { dimensions: ['KPI'], measures: ['Actual', 'Target'] };
+  if (t === 'numeric_point' || t === 'kpi_card') return { dimensions: ['Metric'], measures: ['Revenue'] };
+  if (t === 'pie' || t === 'donut') return { dimensions: ['Region'], measures: ['Sales'] };
+  if (t === 'scatter')  return { dimensions: ['Product'], measures: ['Price', 'Quantity'] };
+  if (t === 'time_series' || t === 'line' || t === 'area' || t === 'stacked_area') {
+    return { dimensions: ['Month'], measures: ['Revenue'] };
+  }
+  if (t === 'table')    return { dimensions: ['Customer', 'Product'], measures: ['Revenue', 'Quantity'] };
+  if (t === 'histogram') return { dimensions: ['Price Range'], measures: ['Frequency'] };
+  // default
+  return { dimensions: ['Category'], measures: ['Value'] };
+};
+
 const generateShowcaseWidgets = () => {
   return CHART_TYPES.map((type, i) => ({
     id: `w_showcase_${i}`,
@@ -208,12 +239,13 @@ const SacAgentView = ({ collapseSidebar }) => {
       for (let i = 0; i < count; i++) {
         const defaultSourceModel = Object.keys(availableMetadata?.dimensions || {})[0] || null;
         const uniqueId = `custom_w_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+        const defaultBindings = getDefaultBindingsForType(type);
         if (targetDashboardPage !== null) {
           newItems.push({
             id: uniqueId,
             type: type,
             source_model: defaultSourceModel,
-            bindings: { dimensions: [], measures: [] },
+            bindings: defaultBindings,
             style: {}
           });
         } else {
@@ -225,7 +257,7 @@ const SacAgentView = ({ collapseSidebar }) => {
             source_model: defaultSourceModel,
             rationale: "Custom chart manually added by user.",
             is_applicable: true,
-            binding: { dimensions: [], measures: [] }
+            binding: defaultBindings
           });
         }
       }

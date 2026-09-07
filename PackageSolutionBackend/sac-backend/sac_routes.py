@@ -59,7 +59,8 @@ async def recommend_charts(req: RecommendChartsRequest):
             avail_dims = [f.name for f in fields if f.role.value in ("dimension", "time")]
             avail_meas = [f.name for f in fields if f.role.value == "measure"]
             
-            mock_ds = generate_mock_dataset(fields, live_data, num_rows=20) if live_data else None
+            mock_ds = generate_mock_dataset(fields, live_data, num_rows=80) if live_data else None
+
             return {
                 "model_id": m.model_id,
                 "shape": shape,

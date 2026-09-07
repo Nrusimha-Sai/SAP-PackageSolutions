@@ -14,6 +14,16 @@
   box-sizing: border-box;
 }
 
+@keyframes sac-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.spin {
+  animation: sac-spin 1s linear infinite;
+}
+
+
 /* ── Spaces / Config Models Panel ── */
 .sac-agent-root .spaces-panel-overlay {
   position: fixed;
@@ -728,8 +738,9 @@
   padding: 2rem;
   border-radius: var(--r-xl);
   width: 90%;
-  maxWidth: 600px;
-  maxHeight: 85vh;
+  max-width: 600px;
+  max-height: 85vh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
 }
