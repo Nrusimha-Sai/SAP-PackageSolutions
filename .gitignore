@@ -93,3 +93,6 @@ backups/
 **/backups/
 *.bat
 
+DOCS/
+*.yml
+*.yaml
