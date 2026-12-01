@@ -168,7 +168,7 @@ const App = () => {
               animate={{ opacity: 1, x: 0  }}
               exit={{   opacity: 0, x: -16 }}
               transition={{ duration: 0.24, ease: [0.4, 0, 0.2, 1] }}
-              style={{ minHeight: '100%', paddingBottom: '80px', boxSizing: 'border-box' }}
+              style={{ minHeight: '100%', paddingBottom: '8px', boxSizing: 'border-box' }}
             >
               <Component 
                 setActiveTab={setActiveTab}

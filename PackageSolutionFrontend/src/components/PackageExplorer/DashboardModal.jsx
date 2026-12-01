@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FiX, FiExternalLink, FiImage, FiMaximize2 } from 'react-icons/fi';
+import { FiX, FiExternalLink, FiImage, FiMaximize2, FiGithub } from 'react-icons/fi';
 import ImageLightbox from './ImageLightbox';
 import LineageTab from './LineageTab';
 
@@ -104,8 +104,14 @@ const DashboardModal = ({ isOpen, onClose, dashboard }) => {
                     <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {dashboard.name}
                     </h2>
-                    <p style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {dashboard.lineOfBusiness}&nbsp;·&nbsp;{snapshots.length} snapshot{snapshots.length !== 1 ? 's' : ''}
+                    <p style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span>{dashboard.lineOfBusiness}&nbsp;·&nbsp;{snapshots.length} snapshot{snapshots.length !== 1 ? 's' : ''}</span>
+                      {import.meta.env.DEV && dashboard.fileName && (
+                        <span style={{ fontSize: 10, fontFamily: 'monospace', color: 'var(--blue-6)', background: 'var(--bg-strip)', padding: '1px 5px', borderRadius: 4, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                          <FiGithub size={10} />
+                          {dashboard.fileName}
+                        </span>
+                      )}
                     </p>
                   </div>
 

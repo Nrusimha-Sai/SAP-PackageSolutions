@@ -4,7 +4,7 @@ import {
   FiExternalLink, FiChevronDown, FiChevronUp,
   FiBarChart2, FiPieChart, FiTrendingUp, FiUsers,
   FiShield, FiTarget, FiTruck, FiDollarSign, FiActivity,
-  FiPackage,
+  FiPackage, FiGithub,
 } from 'react-icons/fi';
 import { CURRENCIES, getKpiPrice } from '../../config/kpiPricing';
 
@@ -58,17 +58,43 @@ const DashboardStrip = ({ data, isChecked, currency = 'USD', onCheck, onOpenModa
 
         {/* Title + subtitle */}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h3 style={{
-            fontSize: 15,
-            fontWeight: 600,
-            color: 'var(--text-primary)',
-            marginBottom: 3,
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-          }}>
-            {data.name}
-          </h3>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 3 }}>
+            <h3 style={{
+              fontSize: 15,
+              fontWeight: 600,
+              color: 'var(--text-primary)',
+              margin: 0,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}>
+              {data.name}
+            </h3>
+
+            {/* DEV mode GitHub JSON filename badge */}
+            {import.meta.env.DEV && data.fileName && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  fontSize: 11,
+                  fontFamily: 'monospace',
+                  fontWeight: 600,
+                  background: 'var(--bg-strip)',
+                  color: 'var(--blue-6)',
+                  border: '1px solid var(--border-glass)',
+                  borderRadius: 4,
+                  padding: '1px 6px',
+                  whiteSpace: 'nowrap',
+                }}
+                title="GitHub Repository JSON File (DEV Mode Only)"
+              >
+                <FiGithub size={11} />
+                {data.fileName}
+              </span>
+            )}
+          </div>
           <p style={{
             fontSize: 13,
             color: 'var(--text-muted)',
@@ -152,6 +178,45 @@ const DashboardStrip = ({ data, isChecked, currency = 'USD', onCheck, onOpenModa
                   </li>
                 ))}
               </ul>
+
+              {/* DEV mode GitHub JSON filename details */}
+              {import.meta.env.DEV && data.fileName && (
+                <div style={{
+                  marginTop: 12,
+                  paddingTop: 10,
+                  borderTop: '1px dashed var(--border-strip)',
+                  fontSize: 12,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  color: 'var(--text-secondary)'
+                }}>
+                  <FiGithub size={14} style={{ color: 'var(--blue-6)' }} />
+                  <span>GitHub Repository JSON File:</span>
+                  <code style={{
+                    fontFamily: 'monospace',
+                    fontWeight: 600,
+                    color: 'var(--blue-6)',
+                    background: 'var(--bg-strip)',
+                    padding: '2px 8px',
+                    borderRadius: 4,
+                    border: '1px solid var(--border-glass)'
+                  }}>
+                    {data.fileName}
+                  </code>
+                  <span style={{
+                    fontSize: 10,
+                    fontWeight: 700,
+                    background: 'rgba(37,99,235,0.15)',
+                    color: 'var(--blue-6)',
+                    padding: '1px 6px',
+                    borderRadius: 4,
+                    marginLeft: 'auto'
+                  }}>
+                    DEV ONLY
+                  </span>
+                </div>
+              )}
             </div>
           </motion.div>
         )}

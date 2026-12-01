@@ -48,6 +48,7 @@ function DsExportPanel({ onExport, onPreview, onSpaceConnectionChange }) {
             className="glass-input"
             style={{
               flex: 1,
+              minWidth: 0,
               padding: '8px 12px',
               fontSize: 13,
               color: 'var(--text-primary)',
@@ -59,6 +60,7 @@ function DsExportPanel({ onExport, onPreview, onSpaceConnectionChange }) {
             style={{
               display: 'flex',
               alignItems: 'center',
+              flexShrink: 0,
               gap: 6,
               padding: '8px 14px',
               fontSize: 13,

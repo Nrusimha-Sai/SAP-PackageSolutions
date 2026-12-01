@@ -1,0 +1,972 @@
+{
+  "net_trial_balance": {
+    "column_name": "Net_Trial_Balance",
+    "business_name": "Net Trial Balance",
+    "description": "Calculates the net balance by subtracting credit amounts from debit amounts, rounded to 2 decimal places.",
+    "catalog_kpi": "Trial Balance",
+    "line_of_business": "Record to Report",
+    "required_source_fields": [
+      "DebitAmount",
+      "CreditAmount"
+    ],
+    "formula_template": "ROUND(\"{DebitAmount}\" - \"{CreditAmount}\", 2)",
+    "formula_exact": "ROUND(\"DebitAmount\" - \"CreditAmount\", 2)",
+    "business_rules": "Used in ZFI_AM_TrialBalance. Computes net position (Debit minus Credit). ROUND to 2 decimal places is mandatory.",
+    "keywords": ["net trial balance", "debit amount credit amount", "trial balance net", "debit minus credit amount", "net tb", "round debit credit"]
+  },
+  "debit_credit_classification": {
+    "column_name": "Debit_Credit_Classification",
+    "business_name": "Debit/Credit Classification",
+    "description": "Calculates the net balance in global currency by subtracting credit from debit global currency amounts, rounded to 2 decimal places.",
+    "catalog_kpi": "Trial Balance",
+    "line_of_business": "Record to Report",
+    "required_source_fields": [
+      "DebitAmountInGlobalCrcy",
+      "CreditAmountInGlobalCry"
+    ],
+    "formula_template": "ROUND(\"{DebitAmountInGlobalCrcy}\" - \"{CreditAmountInGlobalCry}\", 2)",
+    "formula_exact": "ROUND(\"DebitAmountInGlobalCrcy\" - \"CreditAmountInGlobalCry\", 2)",
+    "business_rules": "Used in ZFI_AM_TrialBalance. Global currency net balance. Both DebitAmountInGlobalCrcy and CreditAmountInGlobalCry must be double-quoted.",
+    "keywords": ["debit credit classification", "net balance in global currency", "global currency debit credit", "debit credit global currency", "debit global crcy credit global", "global crcy balance", "global currency net balance"]
+  },
+  "balance_variance_percentage": {
+    "column_name": "Balance_Variance_Pct",
+    "business_name": "Balance Variance %",
+    "description": "Calculates variance percentage between debit and credit global currency amounts. Returns NULL when DebitAmountInGlobalCrcy is zero to avoid division by zero.",
+    "catalog_kpi": "Trial Balance",
+    "line_of_business": "Record to Report",
+    "required_source_fields": [
+      "DebitAmountInGlobalCrcy",
+      "CreditAmountInGlobalCry"
+    ],
+    "formula_template": "CASE WHEN \"{DebitAmountInGlobalCrcy}\" = 0 THEN NULL ELSE ((\"{DebitAmountInGlobalCrcy}\" - \"{CreditAmountInGlobalCry}\") / \"{DebitAmountInGlobalCrcy}\") * 100 END",
+    "formula_exact": "CASE WHEN \"DebitAmountInGlobalCrcy\" = 0 THEN NULL ELSE ((\"DebitAmountInGlobalCrcy\" - \"CreditAmountInGlobalCry\") / \"DebitAmountInGlobalCrcy\") * 100 END",
+    "business_rules": "Used in ZFI_AM_TrialBalance. Division by zero protected with CASE WHEN = 0 THEN NULL. Result expressed as percentage.",
+    "keywords": ["balance variance percentage", "trial balance variance", "debit credit variance pct", "global currency variance", "balance variance %", "trial balance percentage"]
+  },
+  "ar_aging_category": {
+    "column_name": "Aging_Category",
+    "business_name": "Aging Category",
+    "description": "Classifies accounts receivable by overdue days into aging buckets: 0-30, 31-60, 61-90, and >90 days.",
+    "catalog_kpi": "Accounts Receivable",
+    "line_of_business": "Order to Cash",
+    "required_source_fields": [
+      "DAYS_OVERDUE"
+    ],
+    "formula_template": "CASE WHEN \"{DAYS_OVERDUE}\" <= 30 THEN '0-30 Days' WHEN \"{DAYS_OVERDUE}\" <= 60 THEN '31-60 Days' WHEN \"{DAYS_OVERDUE}\" <= 90 THEN '61-90 Days' ELSE '>90 Days' END",
+    "formula_exact": "CASE WHEN \"DAYS_OVERDUE\" <= 30 THEN '0-30 Days' WHEN \"DAYS_OVERDUE\" <= 60 THEN '31-60 Days' WHEN \"DAYS_OVERDUE\" <= 90 THEN '61-90 Days' ELSE '>90 Days' END",
+    "business_rules": "Used in ZSA_AM_AR_AGEING_09. Standard AR ageing bucket classification. DAYS_OVERDUE drives bucket assignment.",
+    "keywords": ["aging category", "ageing category", "ar aging bucket", "days overdue bucket", "receivable aging", "0-30 days", "31-60 days", "61-90 days", "ar bucket", "ageing bucket"]
+  },
+  "high_risk_receivable": {
+    "column_name": "High_Risk_Receivable",
+    "business_name": "High Risk Receivable",
+    "description": "Flags receivables overdue more than 180 days as Critical, all others as Normal.",
+    "catalog_kpi": "Accounts Receivable",
+    "line_of_business": "Order to Cash",
+    "required_source_fields": [
+      "DAYS_OVERDUE"
+    ],
+    "formula_template": "CASE WHEN \"{DAYS_OVERDUE}\" > 180 THEN 'Critical' ELSE 'Normal' END",
+    "formula_exact": "CASE WHEN \"DAYS_OVERDUE\" > 180 THEN 'Critical' ELSE 'Normal' END",
+    "business_rules": "Used in ZSA_AM_AR_AGEING_09. Threshold is 180 days overdue. Critical = high collection risk.",
+    "keywords": ["high risk receivable", "critical receivable", "overdue 180 days", "receivable risk", "ar critical flag", "180 days overdue", "critical normal receivable"]
+  },
+  "collection_risk": {
+    "column_name": "Collection_Risk",
+    "business_name": "Collection Risk",
+    "description": "Categorizes collection risk into High Risk (>180 days), Medium Risk (>90 days), or Low Risk based on days overdue.",
+    "catalog_kpi": "Accounts Receivable",
+    "line_of_business": "Order to Cash",
+    "required_source_fields": [
+      "DAYS_OVERDUE"
+    ],
+    "formula_template": "CASE WHEN \"{DAYS_OVERDUE}\" > 180 THEN 'High Risk' WHEN \"{DAYS_OVERDUE}\" > 90 THEN 'Medium Risk' ELSE 'Low Risk' END",
+    "formula_exact": "CASE WHEN \"DAYS_OVERDUE\" > 180 THEN 'High Risk' WHEN \"DAYS_OVERDUE\" > 90 THEN 'Medium Risk' ELSE 'Low Risk' END",
+    "business_rules": "Used in ZSA_AM_AR_AGEING_09. Three-tier risk classification: >180 = High Risk, >90 = Medium Risk, else Low Risk.",
+    "keywords": ["collection risk", "ar collection risk", "high risk medium risk low risk", "overdue risk category", "receivable collection", "collection risk category", "ar risk level"]
+  },
+  "ap_currency_difference": {
+    "column_name": "AP_Currency_Difference",
+    "business_name": "Currency Difference",
+    "description": "Calculates the difference between global currency total and company code currency total for AP transactions.",
+    "catalog_kpi": "Accounts Payable",
+    "line_of_business": "Procure to Pay",
+    "required_source_fields": [
+      "GLOBAL_CURRENCY_TOTAL",
+      "CO_CODE_CURRENCY_TOTAL"
+    ],
+    "formula_template": "\"{GLOBAL_CURRENCY_TOTAL}\" - \"{CO_CODE_CURRENCY_TOTAL}\"",
+    "formula_exact": "\"GLOBAL_CURRENCY_TOTAL\" - \"CO_CODE_CURRENCY_TOTAL\"",
+    "business_rules": "Used in ZPU_FV_AP_AM. Simple arithmetic difference between global and company code currency amounts.",
+    "keywords": ["ap currency difference", "simple difference global company code", "subtract global from company code", "difference between global and company code", "global minus company code"]
+  },
+  "ap_variance_percentage": {
+    "column_name": "AP_Variance_Pct",
+    "business_name": "AP Variance %",
+    "description": "Calculates percentage variance between global currency and company code currency totals. Returns NULL when CO_CODE_CURRENCY_TOTAL is zero.",
+    "catalog_kpi": "Accounts Payable",
+    "line_of_business": "Procure to Pay",
+    "required_source_fields": [
+      "GLOBAL_CURRENCY_TOTAL",
+      "CO_CODE_CURRENCY_TOTAL"
+    ],
+    "formula_template": "CASE WHEN \"{CO_CODE_CURRENCY_TOTAL}\" = 0 THEN NULL ELSE ((\"{GLOBAL_CURRENCY_TOTAL}\" - \"{CO_CODE_CURRENCY_TOTAL}\") / \"{CO_CODE_CURRENCY_TOTAL}\") * 100 END",
+    "formula_exact": "CASE WHEN \"CO_CODE_CURRENCY_TOTAL\" = 0 THEN NULL ELSE ((\"GLOBAL_CURRENCY_TOTAL\" - \"CO_CODE_CURRENCY_TOTAL\") / \"CO_CODE_CURRENCY_TOTAL\") * 100 END",
+    "business_rules": "Used in ZPU_FV_AP_AM. Division by zero protected. Percentage expressed relative to CO_CODE_CURRENCY_TOTAL.",
+    "keywords": ["ap variance percentage", "percentage variance global company code", "variance percentage null when zero", "pct variance global co code", "ap percentage variance null", "global vs company code percentage", "variance % co code"]
+  },
+  "currency_comparison_flag": {
+    "column_name": "Currency_Comparison_Flag",
+    "business_name": "Currency Comparison",
+    "description": "Returns 1 if global currency total exceeds company code currency total, else 0. Binary flag for currency comparison.",
+    "catalog_kpi": "Accounts Payable",
+    "line_of_business": "Procure to Pay",
+    "required_source_fields": [
+      "GLOBAL_CURRENCY_TOTAL",
+      "CO_CODE_CURRENCY_TOTAL"
+    ],
+    "formula_template": "CASE WHEN \"{GLOBAL_CURRENCY_TOTAL}\" > \"{CO_CODE_CURRENCY_TOTAL}\" THEN 1 ELSE 0 END",
+    "formula_exact": "CASE WHEN \"GLOBAL_CURRENCY_TOTAL\" > \"CO_CODE_CURRENCY_TOTAL\" THEN 1 ELSE 0 END",
+    "business_rules": "Used in ZPU_FV_AP_AM. Binary indicator: 1 = global exceeds company code currency, 0 = otherwise.",
+    "keywords": ["currency comparison flag", "returns 1 if global greater", "binary flag currency", "1 or 0 currency comparison", "1 if global exceeds", "flag 1 0 greater", "currency binary indicator"]
+  },
+  "absolute_variance": {
+    "column_name": "Absolute_Variance",
+    "business_name": "Absolute Variance",
+    "description": "Computes the absolute (unsigned) difference between global currency total and company code currency total.",
+    "catalog_kpi": "Accounts Payable",
+    "line_of_business": "Procure to Pay",
+    "required_source_fields": [
+      "GLOBAL_CURRENCY_TOTAL",
+      "CO_CODE_CURRENCY_TOTAL"
+    ],
+    "formula_template": "ABS(\"{GLOBAL_CURRENCY_TOTAL}\" - \"{CO_CODE_CURRENCY_TOTAL}\")",
+    "formula_exact": "ABS(\"GLOBAL_CURRENCY_TOTAL\" - \"CO_CODE_CURRENCY_TOTAL\")",
+    "business_rules": "Used in ZPU_FV_AP_AM. ABS() ensures positive magnitude regardless of direction of difference.",
+    "keywords": ["absolute variance", "abs absolute difference", "abs function currency", "regardless of direction", "unsigned difference", "absolute value global company code", "magnitude difference currency"]
+  },
+  "procurement_risk_category": {
+    "column_name": "Procurement_Risk_Category",
+    "business_name": "Procurement Risk Category",
+    "description": "Classifies procurement spend into Critical (>=1M), High (>=500K), Medium (>=100K), or Low risk tiers.",
+    "catalog_kpi": "Spend Analysis",
+    "line_of_business": "Procure to Pay",
+    "required_source_fields": [
+      "SPEND"
+    ],
+    "formula_template": "CASE WHEN \"{SPEND}\" >= 1000000 THEN 'Critical' WHEN \"{SPEND}\" >= 500000 THEN 'High' WHEN \"{SPEND}\" >= 100000 THEN 'Medium' ELSE 'Low' END",
+    "formula_exact": "CASE WHEN \"SPEND\" >= 1000000 THEN 'Critical' WHEN \"SPEND\" >= 500000 THEN 'High' WHEN \"SPEND\" >= 100000 THEN 'Medium' ELSE 'Low' END",
+    "business_rules": "Used in PURCHASE_KPI_1347. Thresholds: >=1M Critical, >=500K High, >=100K Medium, else Low. Business Name: Procurement Risk Category.",
+    "keywords": ["procurement risk category", "spend risk category critical high medium low", "classify spend critical high medium", "spend above 1 million 500k 100k", "spend risk tier critical", "risk category spend threshold", "spend classification critical high"]
+  },
+  "material_spend_tier": {
+    "column_name": "Material_Spend_Tier",
+    "business_name": "Material Spend Tier",
+    "description": "Segments spend into Tier 1 (>=500K), Tier 2 (>=100K), or Tier 3 procurement tiers for strategic sourcing analysis.",
+    "catalog_kpi": "Spend Analysis",
+    "line_of_business": "Procure to Pay",
+    "required_source_fields": [
+      "SPEND"
+    ],
+    "formula_template": "CASE WHEN \"{SPEND}\" >= 500000 THEN 'Tier 1' WHEN \"{SPEND}\" >= 100000 THEN 'Tier 2' ELSE 'Tier 3' END",
+    "formula_exact": "CASE WHEN \"SPEND\" >= 500000 THEN 'Tier 1' WHEN \"SPEND\" >= 100000 THEN 'Tier 2' ELSE 'Tier 3' END",
+    "business_rules": "Used in PURCHASE_KPI_1347. Tier 1 = strategic suppliers (>=500K), Tier 2 = important (>=100K), Tier 3 = tactical. Business Name: Material Spend Tier.",
+    "keywords": ["material spend tier", "spend tier", "tier 1 tier 2 tier 3", "procurement tier", "strategic sourcing tier", "supplier spend tier", "spend segmentation"]
+  },
+  "high_value_spend_flag": {
+    "column_name": "High_Value_Spend_Indicator",
+    "business_name": "High Value Spend Indicator",
+    "description": "Binary flag (1/0) identifying spend records that exceed the 100,000 high-value threshold for procurement monitoring.",
+    "catalog_kpi": "Spend Analysis",
+    "line_of_business": "Procure to Pay",
+    "required_source_fields": [
+      "SPEND"
+    ],
+    "formula_template": "CASE WHEN \"{SPEND}\" >= 100000 THEN 1 ELSE 0 END",
+    "formula_exact": "CASE WHEN \"SPEND\" >= 100000 THEN 1 ELSE 0 END",
+    "business_rules": "Used in PURCHASE_KPI_1347. Binary flag: 1 = high value spend (>=100K), 0 = standard. Business Name: High Value Spend Indicator.",
+    "keywords": ["high value spend flag", "binary flag spend", "spend binary flag", "flag 1 if spend", "spend flag binary", "1 or 0 spend flag", "spend 100000 flag", "high value spend indicator"]
+  },
+  "processing_speed_category": {
+    "column_name": "Processing_Speed_Category",
+    "business_name": "Processing Speed Category",
+    "description": "Categorizes sales order processing speed into Fast (<=2 days), Normal (<=7 days), Slow (<=30 days), or Very Slow based on processing days.",
+    "catalog_kpi": "Order Processing",
+    "line_of_business": "Order to Cash",
+    "required_source_fields": [
+      "ProcessingDays"
+    ],
+    "formula_template": "CASE WHEN \"{ProcessingDays}\" <= 2 THEN 'Fast' WHEN \"{ProcessingDays}\" <= 7 THEN 'Normal' WHEN \"{ProcessingDays}\" <= 30 THEN 'Slow' ELSE 'Very Slow' END",
+    "formula_exact": "CASE WHEN \"ProcessingDays\" <= 2 THEN 'Fast' WHEN \"ProcessingDays\" <= 7 THEN 'Normal' WHEN \"ProcessingDays\" <= 30 THEN 'Slow' ELSE 'Very Slow' END",
+    "business_rules": "Used in ZSA_AM_SO_PROCESSING_TIME. Four-tier speed: <=2 Fast, <=7 Normal, <=30 Slow, else Very Slow. Based on ProcessingDays field.",
+    "keywords": ["processing speed category", "so processing time", "order processing speed", "fast normal slow very slow", "processing days category", "sales order speed", "order fulfillment speed"]
+  },
+  "inventory_aging": {
+    "column_name": "Inventory_Aging",
+    "business_name": "Inventory Aging",
+    "description": "Classifies inventory movement into Fast Moving (<=30 days), Medium Moving (<=90 days), Slow Moving (<=180 days), or Dead Stock categories.",
+    "catalog_kpi": "Inventory Management",
+    "line_of_business": "Plan to Inventory",
+    "required_source_fields": [
+      "Days_Since_Last_Movement"
+    ],
+    "formula_template": "CASE WHEN \"{Days_Since_Last_Movement}\" <= 30 THEN 'Fast Moving' WHEN \"{Days_Since_Last_Movement}\" <= 90 THEN 'Medium Moving' WHEN \"{Days_Since_Last_Movement}\" <= 180 THEN 'Slow Moving' ELSE 'Dead Stock' END",
+    "formula_exact": "CASE WHEN \"Days_Since_Last_Movement\" <= 30 THEN 'Fast Moving' WHEN \"Days_Since_Last_Movement\" <= 90 THEN 'Medium Moving' WHEN \"Days_Since_Last_Movement\" <= 180 THEN 'Slow Moving' ELSE 'Dead Stock' END",
+    "business_rules": "Used in Z_I_AM_FastSlow. Four-tier inventory aging: <=30 Fast Moving, <=90 Medium Moving, <=180 Slow Moving, else Dead Stock. Based on Days_Since_Last_Movement.",
+    "keywords": ["inventory aging", "fast moving slow moving", "dead stock", "inventory movement", "days since last movement", "stock aging", "inventory category", "fast moving inventory", "slow moving stock"]
+  },
+  "obsolete_stock_flag": {
+    "column_name": "Obsolete_Stock_Flag",
+    "business_name": "Obsolete Stock Flag",
+    "description": "Flags inventory items with no movement for more than 180 days as 'Yes' (obsolete) or 'No' (active).",
+    "catalog_kpi": "Inventory Management",
+    "line_of_business": "Plan to Inventory",
+    "required_source_fields": [
+      "Days_Since_Last_Movement"
+    ],
+    "formula_template": "CASE WHEN \"{Days_Since_Last_Movement}\" > 180 THEN 'Yes' ELSE 'No' END",
+    "formula_exact": "CASE WHEN \"Days_Since_Last_Movement\" > 180 THEN 'Yes' ELSE 'No' END",
+    "business_rules": "Used in Z_I_AM_FastSlow. 180-day threshold for obsolescence. Returns Yes/No string flag.",
+    "keywords": ["obsolete stock flag", "yes no flag", "flag as yes if not moved 180", "yes no 180 days", "inventory flag yes no", "haven't moved 180 days yes", "yes if obsolete 180", "no movement flag yes"]
+  },
+  "obsolete_stock_indicator": {
+    "column_name": "Obsolete_Stock_Indicator",
+    "business_name": "Obsolete Stock Indicator",
+    "description": "Indicates whether inventory is Obsolete (>180 days no movement) or Active using a descriptive label.",
+    "catalog_kpi": "Inventory Management",
+    "line_of_business": "Plan to Inventory",
+    "required_source_fields": [
+      "Days_Since_Last_Movement"
+    ],
+    "formula_template": "CASE WHEN \"{Days_Since_Last_Movement}\" > 180 THEN 'Obsolete' ELSE 'Active' END",
+    "formula_exact": "CASE WHEN \"Days_Since_Last_Movement\" > 180 THEN 'Obsolete' ELSE 'Active' END",
+    "business_rules": "Used in Z_I_AM_FastSlow. Alternative to Obsolete Stock Flag using Obsolete/Active labels instead of Yes/No.",
+    "keywords": ["obsolete stock indicator", "mark as obsolete active", "obsolete or active label", "inventory obsolete active", "no movement 180 obsolete", "obsolete active classification", "more than 180 days obsolete"]
+  },
+  "ytd_growth_percentage": {
+    "column_name": "YTD_Growth_Pct",
+    "business_name": "YTD Growth %",
+    "description": "Calculates year-to-date growth percentage compared to the previous year YTD. Returns NULL when previous year YTD is zero.",
+    "catalog_kpi": "Financial Performance",
+    "line_of_business": "Record to Report",
+    "required_source_fields": [
+      "YTD_CURRENT_YEAR",
+      "PREVIOUS_YEAR_YTD"
+    ],
+    "formula_template": "CASE WHEN \"{PREVIOUS_YEAR_YTD}\" = 0 THEN NULL ELSE ((\"{YTD_CURRENT_YEAR}\" - \"{PREVIOUS_YEAR_YTD}\") / \"{PREVIOUS_YEAR_YTD}\") * 100 END",
+    "formula_exact": "CASE WHEN \"PREVIOUS_YEAR_YTD\" = 0 THEN NULL ELSE ((\"YTD_CURRENT_YEAR\" - \"PREVIOUS_YEAR_YTD\") / \"PREVIOUS_YEAR_YTD\") * 100 END",
+    "business_rules": "Used in ZFI_AM_BalanceSheet and ZFI_AM_HIERARCHY_NET. Division by zero protected. Positive = growth, Negative = decline. Result in percentage.",
+    "keywords": ["ytd growth percentage", "year to date growth", "year to date growth percentage", "ytd growth year to date", "balance sheet ytd growth", "current year ytd previous year ytd growth"]
+  },
+  "yoy_growth_percentage": {
+    "column_name": "YoY_Growth_Pct",
+    "business_name": "Year-over-Year Growth %",
+    "description": "Computes year-over-year growth percentage by comparing current YTD to previous year YTD. NULL when previous year is zero.",
+    "catalog_kpi": "Financial Performance",
+    "line_of_business": "Record to Report",
+    "required_source_fields": [
+      "YTD_CURRENT_YEAR",
+      "PREVIOUS_YEAR_YTD"
+    ],
+    "formula_template": "CASE WHEN \"{PREVIOUS_YEAR_YTD}\" = 0 THEN NULL ELSE ((\"{YTD_CURRENT_YEAR}\" - \"{PREVIOUS_YEAR_YTD}\") / \"{PREVIOUS_YEAR_YTD}\") * 100 END",
+    "formula_exact": "CASE WHEN \"PREVIOUS_YEAR_YTD\" = 0 THEN NULL ELSE ((\"YTD_CURRENT_YEAR\" - \"PREVIOUS_YEAR_YTD\") / \"PREVIOUS_YEAR_YTD\") * 100 END",
+    "business_rules": "Used in ZFI_AM_HIERARCHY_NET. Business Meaning: Positive = Growth, Negative = Decline. Division by zero protected.",
+    "keywords": ["year-over-year growth", "yoy growth percentage", "yoy growth %", "year over year growth", "annual year on year growth", "yoy comparison ytd", "year over year ytd", "yoy growth"]
+  },
+  "current_year_achievement_percentage": {
+    "column_name": "Current_Year_Achievement_Pct",
+    "business_name": "Current Year Achievement %",
+    "description": "Shows how much of the YTD target/current balance has been completed as a percentage.",
+    "catalog_kpi": "Financial Performance",
+    "line_of_business": "Record to Report",
+    "required_source_fields": [
+      "COMPLETED_CURRENT_YTD",
+      "YTD_CURRENT_YEAR"
+    ],
+    "formula_template": "CASE WHEN \"{YTD_CURRENT_YEAR}\" = 0 THEN NULL ELSE (\"{COMPLETED_CURRENT_YTD}\" / \"{YTD_CURRENT_YEAR}\") * 100 END",
+    "formula_exact": "CASE WHEN \"YTD_CURRENT_YEAR\" = 0 THEN NULL ELSE (\"COMPLETED_CURRENT_YTD\" / \"YTD_CURRENT_YEAR\") * 100 END",
+    "business_rules": "Used in ZFI_AM_HIERARCHY_NET. Shows completion rate against YTD target. Division by zero protected. Result as percentage.",
+    "keywords": ["current year achievement", "ytd achievement percentage", "completed ytd percentage", "achievement rate", "ytd completion rate", "target achievement percentage", "current year achievement %"]
+  },
+  "variance_impact_percentage": {
+    "column_name": "Variance_Impact_Pct",
+    "business_name": "Variance Impact %",
+    "description": "Measures the percentage impact of variance on overall financial performance relative to YTD current year.",
+    "catalog_kpi": "Financial Performance",
+    "line_of_business": "Record to Report",
+    "required_source_fields": [
+      "Variance",
+      "YTD_CURRENT_YEAR"
+    ],
+    "formula_template": "CASE WHEN \"{YTD_CURRENT_YEAR}\" = 0 THEN NULL ELSE (\"{Variance}\" / \"{YTD_CURRENT_YEAR}\") * 100 END",
+    "formula_exact": "CASE WHEN \"YTD_CURRENT_YEAR\" = 0 THEN NULL ELSE (\"Variance\" / \"YTD_CURRENT_YEAR\") * 100 END",
+    "business_rules": "Used in ZFI_AM_HIERARCHY_NET. Division by zero protected. Shows how much variance impacts overall financial performance.",
+    "keywords": ["variance impact percentage", "variance impact %", "financial variance impact", "variance on ytd", "variance percentage impact", "financial impact variance"]
+  },
+  "monthly_growth_percentage": {
+    "column_name": "Monthly_Growth_Pct",
+    "business_name": "Monthly Growth %",
+    "description": "Month-over-month comparison of current MTD versus previous year MTD expressed as percentage growth.",
+    "catalog_kpi": "Financial Performance",
+    "line_of_business": "Record to Report",
+    "required_source_fields": [
+      "MTD_CURRENT_YEAR",
+      "PREVIOUS_YEAR_MTD"
+    ],
+    "formula_template": "CASE WHEN \"{PREVIOUS_YEAR_MTD}\" = 0 THEN NULL ELSE ((\"{MTD_CURRENT_YEAR}\" - \"{PREVIOUS_YEAR_MTD}\") / \"{PREVIOUS_YEAR_MTD}\") * 100 END",
+    "formula_exact": "CASE WHEN \"PREVIOUS_YEAR_MTD\" = 0 THEN NULL ELSE ((\"MTD_CURRENT_YEAR\" - \"PREVIOUS_YEAR_MTD\") / \"PREVIOUS_YEAR_MTD\") * 100 END",
+    "business_rules": "Used in ZFI_AM_HIERARCHY_NET. MTD month-over-month comparison against previous year. Useful in SAC charts.",
+    "keywords": ["monthly growth percentage", "month over month growth mtd", "mtd versus previous year mtd", "current mtd previous year mtd", "monthly growth % mtd", "month to date comparison previous year", "mtd growth comparison"]
+  },
+  "financial_health_status": {
+    "column_name": "Financial_Health_Status",
+    "business_name": "Financial Health Status",
+    "description": "Classifies financial health into Excellent (>=10%), Healthy (>=0%), Warning (>=-10%), or Critical based on variance percentage.",
+    "catalog_kpi": "Financial Performance",
+    "line_of_business": "Record to Report",
+    "required_source_fields": [
+      "variance_Percentage"
+    ],
+    "formula_template": "CASE WHEN \"{variance_Percentage}\" >= 10 THEN 'Excellent' WHEN \"{variance_Percentage}\" >= 0 THEN 'Healthy' WHEN \"{variance_Percentage}\" >= -10 THEN 'Warning' ELSE 'Critical' END",
+    "formula_exact": "CASE WHEN \"variance_Percentage\" >= 10 THEN 'Excellent' WHEN \"variance_Percentage\" >= 0 THEN 'Healthy' WHEN \"variance_Percentage\" >= -10 THEN 'Warning' ELSE 'Critical' END",
+    "business_rules": "Used in ZFI_AM_HIERARCHY_NET as Calculated Dimension. Four-tier health status based on variance_Percentage thresholds.",
+    "keywords": ["financial health status", "financial health", "excellent healthy warning critical", "health excellent healthy warning critical", "classify financial health", "financial health classification", "health status excellent healthy warning"]
+  },
+  "variance_category": {
+    "column_name": "Variance_Category",
+    "business_name": "Variance Category",
+    "description": "Classifies variance direction as Favourable (positive), Unfavourable (negative), or No Change based on variance value.",
+    "catalog_kpi": "Financial Performance",
+    "line_of_business": "Record to Report",
+    "required_source_fields": [
+      "Variance"
+    ],
+    "formula_template": "CASE WHEN \"{Variance}\" > 0 THEN 'Favourable' WHEN \"{Variance}\" < 0 THEN 'Unfavourable' ELSE 'No Change' END",
+    "formula_exact": "CASE WHEN \"Variance\" > 0 THEN 'Favourable' WHEN \"Variance\" < 0 THEN 'Unfavourable' ELSE 'No Change' END",
+    "business_rules": "Used in ZFI_AM_HIERARCHY_NET as Calculated Dimension. Favourable = positive variance, Unfavourable = negative variance.",
+    "keywords": ["variance category", "favourable unfavourable", "variance direction", "variance status", "positive negative variance", "variance classification", "variance favourable"]
+  },
+  "profit_center_performance_band": {
+    "column_name": "Profit_Center_Performance_Band",
+    "business_name": "Profit Center Performance Band",
+    "description": "Rates profit center performance as Top Performer (>=20%), Performer (>=5%), Average (>=0%), or Underperformer based on variance percentage.",
+    "catalog_kpi": "Financial Performance",
+    "line_of_business": "Record to Report",
+    "required_source_fields": [
+      "variance_Percentage"
+    ],
+    "formula_template": "CASE WHEN \"{variance_Percentage}\" >= 20 THEN 'Top Performer' WHEN \"{variance_Percentage}\" >= 5 THEN 'Performer' WHEN \"{variance_Percentage}\" >= 0 THEN 'Average' ELSE 'Underperformer' END",
+    "formula_exact": "CASE WHEN \"variance_Percentage\" >= 20 THEN 'Top Performer' WHEN \"variance_Percentage\" >= 5 THEN 'Performer' WHEN \"variance_Percentage\" >= 0 THEN 'Average' ELSE 'Underperformer' END",
+    "business_rules": "Used in ZFI_AM_HIERARCHY_NET as Calculated Dimension. Four-tier profit center rating based on variance percentage thresholds.",
+    "keywords": ["profit center performance band", "top performer", "top performer underperformer", "rate profit center", "top performer average underperformer", "performance band top performer", "profit center rating band"]
+  },
+  "ytd_trend_indicator": {
+    "column_name": "YTD_Trend_Indicator",
+    "business_name": "YTD Trend Indicator",
+    "description": "Indicates whether YTD current year is Growing, Declining, or Flat compared to previous year YTD.",
+    "catalog_kpi": "Financial Performance",
+    "line_of_business": "Record to Report",
+    "required_source_fields": [
+      "YTD_CURRENT_YEAR",
+      "PREVIOUS_YEAR_YTD"
+    ],
+    "formula_template": "CASE WHEN \"{YTD_CURRENT_YEAR}\" > \"{PREVIOUS_YEAR_YTD}\" THEN 'Growing' WHEN \"{YTD_CURRENT_YEAR}\" < \"{PREVIOUS_YEAR_YTD}\" THEN 'Declining' ELSE 'Flat' END",
+    "formula_exact": "CASE WHEN \"YTD_CURRENT_YEAR\" > \"PREVIOUS_YEAR_YTD\" THEN 'Growing' WHEN \"YTD_CURRENT_YEAR\" < \"PREVIOUS_YEAR_YTD\" THEN 'Declining' ELSE 'Flat' END",
+    "business_rules": "Used in ZFI_AM_HIERARCHY_NET as Calculated Dimension. Three-state trend: Growing, Declining, Flat.",
+    "keywords": ["ytd trend indicator", "growing declining flat trend", "growing or declining flat", "ytd growing declining", "trend growing declining", "flat growing declining ytd", "trend direction growing"]
+  },
+  "variance_severity": {
+    "column_name": "Variance_Severity",
+    "business_name": "Variance Severity",
+    "description": "Classifies the severity of variance for quick risk analysis: High (>=20%), Medium (>=10%), or Low based on absolute variance percentage.",
+    "catalog_kpi": "Financial Performance",
+    "line_of_business": "Record to Report",
+    "required_source_fields": [
+      "variance_Percentage"
+    ],
+    "formula_template": "CASE WHEN ABS(\"{variance_Percentage}\") >= 20 THEN 'High' WHEN ABS(\"{variance_Percentage}\") >= 10 THEN 'Medium' ELSE 'Low' END",
+    "formula_exact": "CASE WHEN ABS(\"variance_Percentage\") >= 20 THEN 'High' WHEN ABS(\"variance_Percentage\") >= 10 THEN 'Medium' ELSE 'Low' END",
+    "business_rules": "Used in ZFI_AM_HIERARCHY_NET as Calculated Dimension. ABS() used to measure magnitude regardless of direction. Quick risk analysis tool.",
+    "keywords": ["variance severity", "high medium low severity", "variance risk level", "abs variance severity", "variance risk analysis", "variance magnitude", "risk severity"]
+  },
+  "mtd_growth_percentage": {
+    "column_name": "MTD_Growth_Pct",
+    "business_name": "MTD Growth %",
+    "description": "Calculates month-to-date growth percentage against previous year MTD. NULL when previous year MTD is zero.",
+    "catalog_kpi": "Financial Performance",
+    "line_of_business": "Record to Report",
+    "required_source_fields": [
+      "MTD_CURRENT_YEAR",
+      "PREVIOUS_YEAR_MTD"
+    ],
+    "formula_template": "CASE WHEN \"{PREVIOUS_YEAR_MTD}\" = 0 THEN NULL ELSE ((\"{MTD_CURRENT_YEAR}\" - \"{PREVIOUS_YEAR_MTD}\") / \"{PREVIOUS_YEAR_MTD}\") * 100 END",
+    "formula_exact": "CASE WHEN \"PREVIOUS_YEAR_MTD\" = 0 THEN NULL ELSE ((\"MTD_CURRENT_YEAR\" - \"PREVIOUS_YEAR_MTD\") / \"PREVIOUS_YEAR_MTD\") * 100 END",
+    "business_rules": "Used in ZFI_AM_HIERARCHY_NET. MTD (Month-to-Date) growth. Division by zero protected. Companion to YTD Growth %.",
+    "keywords": ["mtd growth percentage", "month to date growth previous year", "same month previous year mtd", "mtd previous year comparison", "mtd growth %", "month to date comparison", "mtd year on year"]
+  },
+  "spend_analysis": {
+    "column_name": "Spend_analysis",
+    "business_name": "Spend Analysis",
+    "description": "Aggregates invoice lines to compute absolute procurement expenditures.",
+    "catalog_kpi": "Spend Analysis",
+    "line_of_business": "Procure to Pay",
+    "required_source_fields": [
+      "SupplierInvoiceItemAmount"
+    ],
+    "formula_template": "\"{SupplierInvoiceItemAmount}\"",
+    "business_rules": "Aggregates invoice line amounts to evaluate total procurement spend. Maps to invoice item or net amount columns.",
+    "keywords": ["spend analysis", "procurement spend", "total spend", "invoice expenditure", "spending pattern", "spend"]
+  },
+  "overdue_amount": {
+    "column_name": "OVERDUE_AMOUNT",
+    "business_name": "Overdue Amount Analysis",
+    "description": "Evaluates outstanding balances outside active payment timelines.",
+    "catalog_kpi": "Accounts Payable / Accounts Receivable",
+    "line_of_business": "Record to Report",
+    "required_source_fields": [
+      "AGEING_BUCKET",
+      "AmountInGlobalCurrency"
+    ],
+    "formula_template": "CASE WHEN \"{AGEING_BUCKET}\" <> 'CURRENT' THEN \"{AmountInGlobalCurrency}\" ELSE 0 END",
+    "business_rules": "Isolates receivables or payables past their due date where ageing bucket is not 'CURRENT'.",
+    "keywords": ["overdue amount", "overdue balances", "ageing bucket", "outstanding balance", "past due", "ageing analysis", "overdue"]
+  },
+  "average_spend_by_material_group": {
+    "column_name": "AVG_MATERIAL_GROUP_SPEND",
+    "business_name": "Avg Spend per Material Group",
+    "description": "Calculates average spend volumes per material category using validated HANA window functions.",
+    "catalog_kpi": "Spend Analysis",
+    "line_of_business": "Procure to Pay",
+    "required_source_fields": [
+      "SPEND*",
+      "Material group"
+    ],
+    "formula_template": "SUM(\"{SPEND*}\") OVER(PARTITION BY \"{Material group}\") / CASE WHEN COUNT(DISTINCT \"{Material group}\") OVER(PARTITION BY \"{Material group}\") = 0 THEN NULL ELSE COUNT(DISTINCT \"{Material group}\") OVER(PARTITION BY \"{Material group}\") END",
+    "business_rules": "Uses HANA window functions OVER(PARTITION BY). Guards against division by zero using CASE WHEN COUNT = 0 THEN NULL.",
+    "keywords": ["average spend by material group", "avg material spend", "material category spend", "window function spend", "spend partition material", "material group spend"]
+  },
+  "average_spend_per_unit": {
+    "column_name": "AVG_SPEND_PER_UNIT",
+    "business_name": "Avg Spend per Item Unit",
+    "description": "Calculates the average spend rate by dividing total spend by the item quantity. Validated for Analytic Models.",
+    "catalog_kpi": "Spend Analysis",
+    "line_of_business": "Procure to Pay",
+    "required_source_fields": [
+      "SPEND*",
+      "SupplierInvoiceItemAmount"
+    ],
+    "formula_template": "\"{SPEND*}\" / CASE WHEN \"{SupplierInvoiceItemAmount}\" = 0 THEN NULL ELSE \"{SupplierInvoiceItemAmount}\" END",
+    "business_rules": "Calculates unit expenditure dividing spend by quantity/item amount. Division by zero must be guarded with CASE WHEN = 0 THEN NULL.",
+    "keywords": ["average spend per unit", "avg spend per item", "unit spend rate", "spend per quantity", "spend / unit", "spend per unit"]
+  },
+  "spend_efficiency_ratio": {
+    "column_name": "SPEND_EFFICIENCY_RATIO",
+    "business_name": "Spend to Invoice Volume Ratio",
+    "description": "Measures expenditure weights against transaction density to identify outlier clusters.",
+    "catalog_kpi": "Spend Analysis",
+    "line_of_business": "Procure to Pay",
+    "required_source_fields": [
+      "SPEND*",
+      "SupplierInvoiceItemAmount"
+    ],
+    "formula_template": "\"{SPEND*}\" / CASE WHEN \"{SupplierInvoiceItemAmount}\" = 0 THEN NULL ELSE \"{SupplierInvoiceItemAmount}\" END",
+    "business_rules": "Evaluates transaction weight against invoice volume. Safeguards against null and zero division.",
+    "keywords": ["spend efficiency ratio", "spend to invoice ratio", "expenditure weight", "transaction density ratio", "outlier spend ratio", "efficiency ratio"]
+  },
+  "normalized_financial_weight": {
+    "column_name": "NORMALIZED_FINANCIAL_WEIGHT",
+    "business_name": "Weighted Spend Metric",
+    "description": "Applies a conditional multiplier to isolate and weight heavy transaction lines inside the model.",
+    "catalog_kpi": "Spend Analysis",
+    "line_of_business": "Procure to Pay",
+    "required_source_fields": [
+      "SPEND*"
+    ],
+    "formula_template": "CASE WHEN \"{SPEND*}\" > 100000 THEN \"{SPEND*}\" * 1.15 ELSE \"{SPEND*}\" END",
+    "business_rules": "Applies a 15% conditional multiplier for transaction values exceeding 100,000 threshold.",
+    "keywords": ["normalized financial weight", "weighted spend metric", "heavy transaction weighting", "conditional spend multiplier", "weighted spend", "financial weight"]
+  },
+  "sales_revenue": {
+    "column_name": "Signed_Sales_Amount",
+    "business_name": "Sales Revenue (Recognition)",
+    "description": "Classifies SD documents into recognized revenue: positive for invoices/debit memos, negative for cancellations/credit memos, zero for pro forma.",
+    "catalog_kpi": "Sales Revenue",
+    "line_of_business": "Order to Cash",
+    "required_source_fields": [
+      "SDDocumentCategory",
+      "NetAmount"
+    ],
+    "formula_template": "CASE WHEN \"{SDDocumentCategory}\" IN ('M', 'P', 'S') THEN ABS(\"{NetAmount}\") WHEN \"{SDDocumentCategory}\" IN ('N', 'O') THEN -ABS(\"{NetAmount}\") WHEN \"{SDDocumentCategory}\" = '5' THEN ABS(\"{NetAmount}\") WHEN \"{SDDocumentCategory}\" = 'U' THEN 0 ELSE 0 END",
+    "business_rules": "SAP SD document category recognition: 'M' (invoice), 'P' (debit memo), 'S' (credit memo cancellation) are positive; 'N' (invoice cancellation), 'O' (credit memo) are negative; '5' (intercompany) is positive; 'U' (pro forma) is zero.",
+    "keywords": ["sales revenue", "revenue recognition", "signed sales amount", "sd document category", "net amount revenue", "credit memo debit memo"]
+  },
+  "sales_revenue_recognition": {
+    "column_name": "Signed_Sales_Amount",
+    "business_name": "Signed Sales Amount (Revenue Recognition)",
+    "description": "Classifies SD documents into recognized revenue: positive for invoices/debit memos, negative for cancellations/credit memos, zero for pro forma. Inject into fact view layer.",
+    "catalog_kpi": "Sales Revenue",
+    "line_of_business": "Order to Cash",
+    "required_source_fields": [
+      "SDDocumentCategory",
+      "NetAmount"
+    ],
+    "formula_template": "CASE WHEN \"{SDDocumentCategory}\" IN ('M', 'P', 'S') THEN ABS(\"{NetAmount}\") WHEN \"{SDDocumentCategory}\" IN ('N', 'O') THEN -ABS(\"{NetAmount}\") WHEN \"{SDDocumentCategory}\" = '5' THEN ABS(\"{NetAmount}\") WHEN \"{SDDocumentCategory}\" = 'U' THEN 0 ELSE 0 END",
+    "business_rules": "Fact view layer revenue recognition matching standard SAP SD document classifications. Column names must be double quoted.",
+    "keywords": ["sales revenue recognition", "signed sales revenue", "fact view revenue", "sd document classification", "revenue recognition fact"]
+  },
+  "supplier_scorecard": {
+    "column_name": "SUPPLIER_SCORE",
+    "business_name": "Supplier Scorecard KPI",
+    "description": "Evaluates vendor performance by combining on-time delivery rate with pricing score.",
+    "catalog_kpi": "Supplier Score Card",
+    "line_of_business": "Procure to Pay",
+    "required_source_fields": [
+      "OTIF",
+      "TotalOrders",
+      "Avg_PricingScore"
+    ],
+    "formula_template": "((\"{OTIF}\" / NULLIF(\"{TotalOrders}\", 0)) * 0.6) + (\"{Avg_PricingScore}\" * 0.4)",
+    "business_rules": "Combines On-Time In-Full delivery rate (weighted 60%) with vendor pricing score (weighted 40%). Uses NULLIF(..., 0) to safeguard zero-division.",
+    "keywords": ["supplier scorecard", "supplier score", "vendor performance", "otif", "on time delivery", "pricing score", "vendor scorecard"]
+  },
+  "revenue_realization_pct": {
+    "column_name": "Revenue_Realization_Pct",
+    "business_name": "Revenue Realization %",
+    "description": "Calculates the revenue realization percentage.",
+    "catalog_kpi": "Sales Revenue",
+    "line_of_business": "Sales",
+    "required_source_fields": [
+      "Signed_Sales_Amount",
+      "NetAmount"
+    ],
+    "formula_template": "CASE WHEN \"{Signed_Sales_Amount}\" = 0 THEN NULL ELSE (\"{NetAmount}\" / \"{Signed_Sales_Amount}\") * 100 END",
+    "formula_exact": "CASE WHEN \"Signed_Sales_Amount\" = 0 THEN NULL ELSE (\"NetAmount\" / \"Signed_Sales_Amount\") * 100 END",
+    "business_rules": "Revenue Realization %",
+    "keywords": [
+      "revenue realization %",
+      "revenue realization percentage",
+      "revenue realization pct",
+      "netamount divided by signed sales amount",
+      "realization percentage signed sales",
+      "net amount signed sales realization",
+      "dividing net amount by signed sales"
+    ]
+  },
+  "average_selling_price": {
+    "column_name": "Average_Selling_Price",
+    "business_name": "Average Selling Price",
+    "description": "Calculates the average selling price.",
+    "catalog_kpi": "Sales Revenue",
+    "line_of_business": "Sales",
+    "required_source_fields": [
+      "BillingQuantity",
+      "Signed_Sales_Amount"
+    ],
+    "formula_template": "CASE WHEN \"{BillingQuantity}\" = 0 THEN NULL ELSE \"{Signed_Sales_Amount}\" / \"{BillingQuantity}\" END",
+    "formula_exact": "CASE WHEN \"BillingQuantity\" = 0 THEN NULL ELSE \"Signed_Sales_Amount\" / \"BillingQuantity\" END",
+    "business_rules": "Average Selling Price",
+    "keywords": [
+      "average selling price",
+      "billingquantity",
+      "signed_sales_amount"
+    ]
+  },
+  "sales_performance_category": {
+    "column_name": "Sales_Performance_Category",
+    "business_name": "Sales Performance Category",
+    "description": "Categorizes sales performance as High, Medium or Low Value.",
+    "catalog_kpi": "Sales Revenue",
+    "line_of_business": "Sales",
+    "required_source_fields": [
+      "Signed_Sales_Amount",
+      "BillingQuantity"
+    ],
+    "formula_template": "CASE WHEN (\"{Signed_Sales_Amount}\" / \"{BillingQuantity}\") >= 1000 THEN 'High Value' WHEN (\"{Signed_Sales_Amount}\" / \"{BillingQuantity}\") >= 500 THEN 'Medium Value' ELSE 'Low Value' END",
+    "formula_exact": "CASE WHEN (\"Signed_Sales_Amount\" / \"BillingQuantity\") >= 1000 THEN 'High Value' WHEN (\"Signed_Sales_Amount\" / \"BillingQuantity\") >= 500 THEN 'Medium Value' ELSE 'Low Value' END",
+    "business_rules": "Sales Performance Category",
+    "keywords": [
+      "categorize sales performance",
+      "signed sales amount",
+      "billing quantity",
+      "ratio of signed sales amount to billing quantity",
+      "signed sales amount to billing quantity"
+    ]
+  },
+  "sales_performance_category_monthly": {
+    "column_name": "Sales_Performance_Category_Monthly",
+    "business_name": "Sales Performance Category Monthly",
+    "description": "Categorizes monthly sales performance.",
+    "catalog_kpi": "Monthly Sales",
+    "line_of_business": "Sales",
+    "required_source_fields": [
+      "SIGNEDNETAMOUNT",
+      "SIGNEDBILLINGQUANTITY"
+    ],
+    "formula_template": "CASE WHEN (\"{SIGNEDNETAMOUNT}\" / \"{SIGNEDBILLINGQUANTITY}\") >= 1000 THEN 'High Value' WHEN (\"{SIGNEDNETAMOUNT}\" / \"{SIGNEDBILLINGQUANTITY}\") >= 500 THEN 'Medium Value' ELSE 'Low Value' END",
+    "formula_exact": "CASE WHEN (\"SIGNEDNETAMOUNT\" / \"SIGNEDBILLINGQUANTITY\") >= 1000 THEN 'High Value' WHEN (\"SIGNEDNETAMOUNT\" / \"SIGNEDBILLINGQUANTITY\") >= 500 THEN 'Medium Value' ELSE 'Low Value' END",
+    "business_rules": "Sales Performance Category Monthly",
+    "keywords": [
+      "monthly sales performance category",
+      "monthly sales performance",
+      "signed net amount",
+      "signed billing quantity",
+      "signednetamount",
+      "signedbillingquantity",
+      "signed net amount and signed billing quantity"
+    ]
+  },
+  "billing_performance_status": {
+    "column_name": "Billing_Performance_Status",
+    "business_name": "Billing Performance Status",
+    "description": "Status of billing performance.",
+    "catalog_kpi": "Monthly Sales",
+    "line_of_business": "Sales",
+    "required_source_fields": [
+      "SIGNEDBILLINGQUANTITY",
+      "BASE_BILLING_QUANTITY"
+    ],
+    "formula_template": "CASE WHEN \"{SIGNEDBILLINGQUANTITY}\" >= \"{BASE_BILLING_QUANTITY}\" THEN 'Achieved' ELSE 'Below Target' END",
+    "formula_exact": "CASE WHEN \"SIGNEDBILLINGQUANTITY\" >= \"BASE_BILLING_QUANTITY\" THEN 'Achieved' ELSE 'Below Target' END",
+    "business_rules": "Billing Performance Status",
+    "keywords": [
+      "billing performance status",
+      "achieved",
+      "below target",
+      "signedbillingquantity",
+      "base_billing_quantity"
+    ]
+  },
+  "dso_aging_bucket": {
+    "column_name": "DSO_Aging_Bucket",
+    "business_name": "DSO Aging Bucket",
+    "description": "Categorizes DSO aging into buckets.",
+    "catalog_kpi": "DSO",
+    "line_of_business": "Finance",
+    "required_source_fields": [
+      "DSO_DAYS"
+    ],
+    "formula_template": "CASE WHEN \"{DSO_DAYS}\" <= 30 THEN 'Excellent' WHEN \"{DSO_DAYS}\" <= 60 THEN 'Good' WHEN \"{DSO_DAYS}\" <= 90 THEN 'Average' WHEN \"{DSO_DAYS}\" <= 180 THEN 'Risk' ELSE 'Critical' END",
+    "formula_exact": "CASE WHEN \"DSO_DAYS\" <= 30 THEN 'Excellent' WHEN \"DSO_DAYS\" <= 60 THEN 'Good' WHEN \"DSO_DAYS\" <= 90 THEN 'Average' WHEN \"DSO_DAYS\" <= 180 THEN 'Risk' ELSE 'Critical' END",
+    "business_rules": "DSO Aging Bucket",
+    "keywords": [
+      "dso aging bucket",
+      "excellent",
+      "good",
+      "average",
+      "risk",
+      "critical",
+      "dso_days"
+    ]
+  },
+  "customer_payment_behavior": {
+    "column_name": "Customer_Payment_Behavior",
+    "business_name": "Customer Payment Behavior",
+    "description": "Categorizes customer payment behavior.",
+    "catalog_kpi": "DSO",
+    "line_of_business": "Finance",
+    "required_source_fields": [
+      "DSO_DAYS"
+    ],
+    "formula_template": "CASE WHEN \"{DSO_DAYS}\" <= 30 THEN 'Early Payer' WHEN \"{DSO_DAYS}\" <= 60 THEN 'On Time' WHEN \"{DSO_DAYS}\" <= 90 THEN 'Late Payer' ELSE 'Chronic Late Payer' END",
+    "formula_exact": "CASE WHEN \"DSO_DAYS\" <= 30 THEN 'Early Payer' WHEN \"DSO_DAYS\" <= 60 THEN 'On Time' WHEN \"DSO_DAYS\" <= 90 THEN 'Late Payer' ELSE 'Chronic Late Payer' END",
+    "business_rules": "Customer Payment Behavior",
+    "keywords": [
+      "customer payment behavior",
+      "early payer",
+      "on time",
+      "late payer",
+      "chronic late payer",
+      "dso_days"
+    ]
+  },
+  "collection_effectiveness_ratio": {
+    "column_name": "Collection_Effectiveness_Ratio",
+    "business_name": "Collection Effectiveness Ratio",
+    "description": "Ratio of collection effectiveness.",
+    "catalog_kpi": "DSO",
+    "line_of_business": "Finance",
+    "required_source_fields": [
+      "REVENUE_ROLLING_TOTAL",
+      "AR_ROLLING_TOTAL"
+    ],
+    "formula_template": "CASE WHEN \"{REVENUE_ROLLING_TOTAL}\" = 0 THEN NULL ELSE (\"{AR_ROLLING_TOTAL}\" / \"{REVENUE_ROLLING_TOTAL}\") * 100 END",
+    "formula_exact": "CASE WHEN \"REVENUE_ROLLING_TOTAL\" = 0 THEN NULL ELSE (\"AR_ROLLING_TOTAL\" / \"REVENUE_ROLLING_TOTAL\") * 100 END",
+    "business_rules": "Collection Effectiveness Ratio",
+    "keywords": [
+      "collection effectiveness ratio",
+      "revenue_rolling_total",
+      "ar_rolling_total"
+    ]
+  },
+  "revenue_coverage_ratio": {
+    "column_name": "Revenue_Coverage_Ratio",
+    "business_name": "Revenue Coverage Ratio",
+    "description": "Ratio of revenue coverage.",
+    "catalog_kpi": "DSO",
+    "line_of_business": "Finance",
+    "required_source_fields": [
+      "AR_ROLLING_TOTAL",
+      "REVENUE_ROLLING_TOTAL"
+    ],
+    "formula_template": "CASE WHEN \"{AR_ROLLING_TOTAL}\" = 0 THEN NULL ELSE \"{REVENUE_ROLLING_TOTAL}\" / \"{AR_ROLLING_TOTAL}\" END",
+    "formula_exact": "CASE WHEN \"AR_ROLLING_TOTAL\" = 0 THEN NULL ELSE \"REVENUE_ROLLING_TOTAL\" / \"AR_ROLLING_TOTAL\" END",
+    "business_rules": "Revenue Coverage Ratio",
+    "keywords": [
+      "revenue coverage ratio",
+      "ar_rolling_total",
+      "revenue_rolling_total"
+    ]
+  },
+  "receivable_risk_indicator": {
+    "column_name": "Receivable_Risk_Indicator",
+    "business_name": "Receivable Risk Indicator",
+    "description": "Indicator of receivable risk.",
+    "catalog_kpi": "DSO",
+    "line_of_business": "Finance",
+    "required_source_fields": [
+      "AVERAGE_MONTHLY_AR",
+      "AVERAGE_MONTHLY_REVENUE"
+    ],
+    "formula_template": "CASE WHEN \"{AVERAGE_MONTHLY_AR}\" > \"{AVERAGE_MONTHLY_REVENUE}\" THEN 'High Risk' WHEN \"{AVERAGE_MONTHLY_AR}\" > (\"{AVERAGE_MONTHLY_REVENUE}\" * 0.75) THEN 'Medium Risk' ELSE 'Low Risk' END",
+    "formula_exact": "CASE WHEN \"AVERAGE_MONTHLY_AR\" > \"AVERAGE_MONTHLY_REVENUE\" THEN 'High Risk' WHEN \"AVERAGE_MONTHLY_AR\" > (\"AVERAGE_MONTHLY_REVENUE\" * 0.75) THEN 'Medium Risk' ELSE 'Low Risk' END",
+    "business_rules": "Receivable Risk Indicator",
+    "keywords": [
+      "receivable risk indicator",
+      "high risk",
+      "medium risk",
+      "low risk",
+      "average_monthly_ar",
+      "average_monthly_revenue"
+    ]
+  },
+  "dso_health_status": {
+    "column_name": "DSO_Health_Status",
+    "business_name": "DSO Health Status",
+    "description": "Status of DSO health.",
+    "catalog_kpi": "DSO",
+    "line_of_business": "Finance",
+    "required_source_fields": [
+      "DSO_DAYS"
+    ],
+    "formula_template": "CASE WHEN \"{DSO_DAYS}\" <= 45 THEN 'Healthy' WHEN \"{DSO_DAYS}\" <= 90 THEN 'Monitor' ELSE 'Action Required' END",
+    "formula_exact": "CASE WHEN \"DSO_DAYS\" <= 45 THEN 'Healthy' WHEN \"DSO_DAYS\" <= 90 THEN 'Monitor' ELSE 'Action Required' END",
+    "business_rules": "DSO Health Status",
+    "keywords": [
+      "dso health status",
+      "healthy",
+      "monitor",
+      "action required",
+      "dso_days"
+    ]
+  },
+  "stock_movement": {
+    "column_name": "Stock_Movement",
+    "business_name": "Stock Movement",
+    "description": "Calculates stock movement.",
+    "catalog_kpi": "Inventory",
+    "line_of_business": "Supply Chain",
+    "required_source_fields": [
+      "Receipts",
+      "Issues"
+    ],
+    "formula_template": "\"{Receipts}\" - \"{Issues}\"",
+    "formula_exact": "\"Receipts\" - \"Issues\"",
+    "business_rules": "Stock Movement",
+    "keywords": [
+      "stock movement",
+      "receipts",
+      "issues"
+    ]
+  },
+  "stock_turnover_pct": {
+    "column_name": "Stock_Turnover_Pct",
+    "business_name": "Stock Turnover %",
+    "description": "Calculates stock turnover percentage.",
+    "catalog_kpi": "Inventory",
+    "line_of_business": "Supply Chain",
+    "required_source_fields": [
+      "Opening_Stock",
+      "Issues"
+    ],
+    "formula_template": "CASE WHEN \"{Opening_Stock}\" = 0 THEN NULL ELSE (\"{Issues}\" / \"{Opening_Stock}\") * 100 END",
+    "formula_exact": "CASE WHEN \"Opening_Stock\" = 0 THEN NULL ELSE (\"Issues\" / \"Opening_Stock\") * 100 END",
+    "business_rules": "Stock Turnover %",
+    "keywords": [
+      "stock turnover %",
+      "stock turnover",
+      "opening_stock",
+      "issues"
+    ]
+  },
+  "closing_stock_variance": {
+    "column_name": "Closing_Stock_Variance",
+    "business_name": "Closing Stock Variance",
+    "description": "Calculates closing stock variance.",
+    "catalog_kpi": "Inventory",
+    "line_of_business": "Supply Chain",
+    "required_source_fields": [
+      "Closing_Stock",
+      "Opening_Stock"
+    ],
+    "formula_template": "\"{Closing_Stock}\" - \"{Opening_Stock}\"",
+    "formula_exact": "\"Closing_Stock\" - \"Opening_Stock\"",
+    "business_rules": "Closing Stock Variance",
+    "keywords": [
+      "closing stock variance",
+      "closing_stock",
+      "opening_stock"
+    ]
+  },
+  "inventory_growth_pct": {
+    "column_name": "Inventory_Growth_Pct",
+    "business_name": "Inventory Growth %",
+    "description": "Calculates inventory growth percentage.",
+    "catalog_kpi": "Inventory",
+    "line_of_business": "Supply Chain",
+    "required_source_fields": [
+      "Opening_Stock",
+      "Closing_Stock"
+    ],
+    "formula_template": "CASE WHEN \"{Opening_Stock}\" = 0 THEN NULL ELSE ((\"{Closing_Stock}\" - \"{Opening_Stock}\") / \"{Opening_Stock}\") * 100 END",
+    "formula_exact": "CASE WHEN \"Opening_Stock\" = 0 THEN NULL ELSE ((\"Closing_Stock\" - \"Opening_Stock\") / \"Opening_Stock\") * 100 END",
+    "business_rules": "Inventory Growth %",
+    "keywords": [
+      "inventory growth %",
+      "inventory growth percentage",
+      "inventory growth pct",
+      "closing stock opening stock growth percentage",
+      "stock growth percentage closing opening",
+      "difference between closing and opening stock against opening stock",
+      "closing minus opening stock divided by opening stock",
+      "inventory stock growth"
+    ]
+  },
+  "receipt_efficiency": {
+    "column_name": "Receipt_Efficiency",
+    "business_name": "Receipt Efficiency",
+    "description": "Calculates receipt efficiency.",
+    "catalog_kpi": "Inventory",
+    "line_of_business": "Supply Chain",
+    "required_source_fields": [
+      "Receipts",
+      "Closing_Stock"
+    ],
+    "formula_template": "CASE WHEN \"{Receipts}\" = 0 THEN NULL ELSE (\"{Closing_Stock}\" / \"{Receipts}\") * 100 END",
+    "formula_exact": "CASE WHEN \"Receipts\" = 0 THEN NULL ELSE (\"Closing_Stock\" / \"Receipts\") * 100 END",
+    "business_rules": "Receipt Efficiency",
+    "keywords": [
+      "receipt efficiency",
+      "receipts",
+      "closing_stock"
+    ]
+  },
+  "inventory_health_status": {
+    "column_name": "Inventory_Health_Status",
+    "business_name": "Inventory Health Status",
+    "description": "Status of inventory health.",
+    "catalog_kpi": "Inventory",
+    "line_of_business": "Supply Chain",
+    "required_source_fields": [
+      "Closing_Stock",
+      "Opening_Stock"
+    ],
+    "formula_template": "CASE WHEN \"{Closing_Stock}\" > \"{Opening_Stock}\" THEN 'Stock Increased' WHEN \"{Closing_Stock}\" < \"{Opening_Stock}\" THEN 'Stock Decreased' ELSE 'No Change' END",
+    "formula_exact": "CASE WHEN \"Closing_Stock\" > \"Opening_Stock\" THEN 'Stock Increased' WHEN \"Closing_Stock\" < \"Opening_Stock\" THEN 'Stock Decreased' ELSE 'No Change' END",
+    "business_rules": "Inventory Health Status",
+    "keywords": [
+      "inventory health status",
+      "stock increased",
+      "stock decreased",
+      "no change",
+      "closing_stock",
+      "opening_stock"
+    ]
+  },
+  "replenishment_status": {
+    "column_name": "Replenishment_Status",
+    "business_name": "Replenishment Status",
+    "description": "Status of replenishment.",
+    "catalog_kpi": "Inventory",
+    "line_of_business": "Supply Chain",
+    "required_source_fields": [
+      "Receipts",
+      "Issues"
+    ],
+    "formula_template": "CASE WHEN \"{Receipts}\" > \"{Issues}\" THEN 'Over Replenished' WHEN \"{Receipts}\" < \"{Issues}\" THEN 'Consumption Higher' ELSE 'Balanced' END",
+    "formula_exact": "CASE WHEN \"Receipts\" > \"Issues\" THEN 'Over Replenished' WHEN \"Receipts\" < \"Issues\" THEN 'Consumption Higher' ELSE 'Balanced' END",
+    "business_rules": "Replenishment Status",
+    "keywords": [
+      "replenishment status",
+      "over replenished",
+      "consumption higher",
+      "balanced",
+      "receipts",
+      "issues"
+    ]
+  },
+  "stock_risk_category": {
+    "column_name": "Stock_Risk_Category",
+    "business_name": "Stock Risk Category",
+    "description": "Categorizes stock risk.",
+    "catalog_kpi": "Inventory",
+    "line_of_business": "Supply Chain",
+    "required_source_fields": [
+      "Closing_Stock",
+      "Opening_Stock"
+    ],
+    "formula_template": "CASE WHEN \"{Closing_Stock}\" = 0 THEN 'Out Of Stock' WHEN \"{Closing_Stock}\" < \"{Opening_Stock}\" THEN 'Risk' ELSE 'Healthy' END",
+    "formula_exact": "CASE WHEN \"Closing_Stock\" = 0 THEN 'Out Of Stock' WHEN \"Closing_Stock\" < \"Opening_Stock\" THEN 'Risk' ELSE 'Healthy' END",
+    "business_rules": "Stock Risk Category",
+    "keywords": [
+      "stock risk category",
+      "out of stock",
+      "risk",
+      "healthy",
+      "closing_stock",
+      "opening_stock"
+    ]
+  },
+  "inventory_utilization_pct": {
+    "column_name": "Inventory_Utilization_Pct",
+    "business_name": "Inventory Utilization %",
+    "description": "Calculates inventory utilization percentage.",
+    "catalog_kpi": "Inventory",
+    "line_of_business": "Supply Chain",
+    "required_source_fields": [
+      "Receipts",
+      "Issues"
+    ],
+    "formula_template": "CASE WHEN \"{Receipts}\" = 0 THEN NULL ELSE (\"{Issues}\" / \"{Receipts}\") * 100 END",
+    "formula_exact": "CASE WHEN \"Receipts\" = 0 THEN NULL ELSE (\"Issues\" / \"Receipts\") * 100 END",
+    "business_rules": "Inventory Utilization %",
+    "keywords": [
+      "inventory utilization %",
+      "inventory utilization",
+      "receipts",
+      "issues"
+    ]
+  },
+  "warehouse_movement_category": {
+    "column_name": "Warehouse_Movement_Category",
+    "business_name": "Warehouse Movement Category",
+    "description": "Categorizes warehouse movement.",
+    "catalog_kpi": "Inventory",
+    "line_of_business": "Supply Chain",
+    "required_source_fields": [
+      "Issues",
+      "Receipts"
+    ],
+    "formula_template": "CASE WHEN \"{Issues}\" > (\"{Receipts}\" * 1.2) THEN 'High Consumption' WHEN \"{Receipts}\" > (\"{Issues}\" * 1.2) THEN 'Over Stocking' ELSE 'Balanced Movement' END",
+    "formula_exact": "CASE WHEN \"Issues\" > (\"Receipts\" * 1.2) THEN 'High Consumption' WHEN \"Receipts\" > (\"Issues\" * 1.2) THEN 'Over Stocking' ELSE 'Balanced Movement' END",
+    "business_rules": "Warehouse Movement Category",
+    "keywords": [
+      "warehouse movement category",
+      "high consumption",
+      "over stocking",
+      "balanced movement",
+      "issues",
+      "receipts"
+    ]
+  }
+}

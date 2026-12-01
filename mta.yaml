@@ -1,0 +1,52 @@
+_schema-version: "3.1"
+ID: package-solution
+version: 1.0.0
+
+modules:
+  # ------------------- BACKEND MODULE -------------------
+  - name: package-solution-backend
+    type: python
+    path: PackageSolutionBackend
+    provides:
+      - name: backend-api
+        properties:
+          url: ${default-url}
+    parameters:
+      memory: 512M
+      disk-quota: 512M
+      command: uvicorn main:app --host 0.0.0.0 --port $PORT
+    build-parameters:
+      ignore:
+        - "validate_scenarios.py"
+        - "llm_debug.txt"
+        - "generate_test_doc.py"
+        - "*.docx"
+        - "scratch_*.py"
+        - "tests/"
+        - "__pycache__/"
+        - "*.pyc"
+        - ".pytest_cache/"
+
+  # ------------------- FRONTEND MODULE ------------------
+  - name: package-solution-frontend
+    type: nodejs
+    path: PackageSolutionFrontend
+    requires:
+      - name: backend-api
+        group: destinations
+        properties:
+          name: backend-api
+          url: ~{url}
+          forwardAuthToken: true
+    build-parameters:
+      builder: custom
+      commands:
+        - npm install
+        - npm run build
+      ignore:
+        - node_modules/
+        - "src/**/__tests__/"
+        - "src/**/*.test.*"
+        - "src/**/*.spec.*"
+        - "llm_debug.txt"
+        - "validate_scenarios.py"

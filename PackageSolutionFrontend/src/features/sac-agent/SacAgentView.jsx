@@ -669,7 +669,7 @@ const SacAgentView = ({ collapseSidebar }) => {
   const widgets = storyData?.pages?.[currentPageIndex]?.widgets || [];
 
   return (
-    <div className={`sac-agent-root ${showSidebar ? 'blueprint-active' : ''}`} style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, paddingBottom: 80 }}>
+    <div className={`sac-agent-root ${showSidebar ? 'blueprint-active' : ''}`} style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, paddingBottom: 16 }}>
       
       {/* Spaces Side Panel Drawer */}
       {showSpacesPanel && (

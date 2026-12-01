@@ -22,6 +22,9 @@ sys.path.append(pe_dir)
 # Import DS router (from ds-backend/api/routes.py)
 from api.routes import router as ds_router  # type: ignore
 
+# Import DS CLI router (from ds-backend/api/datasphere_cli_routes.py)
+from api.datasphere_cli_routes import router as ds_cli_router  # type: ignore
+
 # Import SAC router (from sac-backend/sac_routes.py)
 from sac_routes import router as sac_router  # type: ignore
 
@@ -30,10 +33,15 @@ from pe_routes import router as pe_router  # type: ignore
 
 app = FastAPI(title="Unified Backend – DS, SAC & PE")
 
-# Allow CORS for local frontend
+# CORS origins: set ALLOWED_ORIGINS in .env as comma-separated list.
+# e.g. ALLOWED_ORIGINS=http://localhost:5173,https://your-domain.com
+# Leave unset to allow all origins (fine for local development).
+_raw_origins = os.getenv("ALLOWED_ORIGINS", "*")
+_allowed_origins = [o.strip() for o in _raw_origins.split(",")] if _raw_origins != "*" else ["*"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_allowed_origins,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -41,6 +49,7 @@ app.add_middleware(
 
 # Mount the routers with the requested prefixes
 app.include_router(ds_router, prefix="/api/ds", tags=["DS"])
+app.include_router(ds_cli_router, prefix="/api/ds/cli", tags=["DS CLI"])
 app.include_router(sac_router, prefix="/api/sac", tags=["SAC"])
 app.include_router(pe_router, prefix="/api/pe", tags=["PE"])
 

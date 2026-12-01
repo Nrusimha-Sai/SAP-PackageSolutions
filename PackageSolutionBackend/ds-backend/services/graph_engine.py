@@ -33,8 +33,10 @@ class GraphEngine:
             # Use @EndUserText.label or kind as label
             label = entity_data.get('@EndUserText.label', entity_id)
             
-            # Extract Space
-            space = 'DSP_CUST_CONTENT'
+            # An unqualified definition does not identify a Datasphere space.
+            # Keep it separate instead of assigning it to an invented default
+            # space, which makes the container graph misleading.
+            space = 'UNKNOWN'
             if '.' in entity_id:
                 space = entity_id.split('.')[0]
                 
@@ -98,30 +100,86 @@ class GraphEngine:
                     unique_refs[ref] = edge_type
                     
             for ref, edge_type in unique_refs.items():
-                if ref != entity_id and self.graph.has_node(ref):
+                resolved_ref = self._resolve_entity_ref(ref)
+                if resolved_ref and resolved_ref != entity_id:
                     # Edge from source (ref) to target (entity_id)
-                    self.graph.add_edge(ref, entity_id, edge_type=edge_type)
-                    
-    def _find_refs(self, data, refs=None):
+                    self.graph.add_edge(resolved_ref, entity_id, edge_type=edge_type)
+    
+    def _find_refs(self, data, refs=None, source_context=False):
         if refs is None:
             refs = []
             
         if isinstance(data, dict):
-            if 'ref' in data and isinstance(data['ref'], list) and len(data['ref']) > 0:
-                # Add the root reference (e.g. ["F_SO_PROCESSING_TIME"] -> "F_SO_PROCESSING_TIME")
-                refs.append((str(data['ref'][0]), 'sql'))
+            if source_context and isinstance(data.get('ref'), list) and data['ref']:
+                # A CSN ref is a path.  For a FROM clause that path may be a
+                # fully-qualified entity (SPACE.ENTITY), an entity followed by
+                # a navigation/element, or an unqualified entity.  Preserve
+                # every path component here; _resolve_entity_ref chooses the
+                # longest definition prefix that exists in the graph.
+                ref_parts = [
+                    self._ref_part_name(part) for part in data['ref']
+                ]
+                ref_parts = [part for part in ref_parts if part]
+                if ref_parts:
+                    refs.append(('.'.join(ref_parts), 'sql'))
+
             if 'target' in data and isinstance(data['target'], str):
                 # Associations in CSN often specify the dependency in a 'target' field
                 # Use 'association' type for these to show special markers
-                refs.append((data['target'], 'association'))
-                
-            for value in data.values():
-                self._find_refs(value, refs)
+                refs.append((data['target'].strip(), 'association'))
+            
+            for key, value in data.items():
+                # A ref in SELECT.columns, WHERE, expressions, etc. is a column
+                # reference, not a lineage dependency. Only refs under a query's
+                # `from` clause identify source entities.
+                child_source_context = key == 'from' or (
+                    source_context and key in ('args', 'join')
+                )
+                self._find_refs(value, refs, source_context=child_source_context)
         elif isinstance(data, list):
             for item in data:
-                self._find_refs(item, refs)
-                
+                self._find_refs(item, refs, source_context=source_context)
+        
         return refs
+
+    @staticmethod
+    def _ref_part_name(part):
+        """Return a usable CSN reference path component."""
+        if isinstance(part, str):
+            return part.strip()
+        if isinstance(part, dict):
+            # Some CDS serializers use {"id": "ENTITY"} in ref arrays.
+            value = part.get('id') or part.get('ref') or part.get('name')
+            return value.strip() if isinstance(value, str) else ''
+        return str(part).strip() if part is not None else ''
+
+    def _resolve_entity_ref(self, ref):
+        """Resolve a CSN entity reference to one of the parsed definition IDs."""
+        if not isinstance(ref, str):
+            return None
+
+        normalized_ref = ref.strip()
+        if not normalized_ref:
+            return None
+        # Resolve the complete name first, then progressively shorter path
+        # prefixes.  This correctly maps both ["SPACE", "VIEW"] and
+        # ["VIEW", "COLUMN"] without turning column references into nodes.
+        parts = [part for part in normalized_ref.split('.') if part]
+        for end in range(len(parts), 0, -1):
+            candidate = '.'.join(parts[:end])
+            if self.graph.has_node(candidate):
+                return candidate
+
+            # Datasphere can emit an unqualified entity name while definitions
+            # use fully-qualified IDs (for example `V_SOURCE` vs `S.V_SOURCE`).
+            suffix = f".{candidate}"
+            matches = [
+                node_id for node_id in self.graph.nodes
+                if isinstance(node_id, str) and node_id.endswith(suffix)
+            ]
+            if len(matches) == 1:
+                return matches[0]
+        return None
         
     def _parse_node(self, parent_id, node_data, dict_key=None):
         if isinstance(node_data, dict):
@@ -174,7 +232,7 @@ class GraphEngine:
         if previous_graph:
             all_node_ids.update(previous_graph.nodes())
             
-        for i, node_id in enumerate(all_node_ids):
+        for i, node_id in enumerate(sorted(all_node_ids, key=str)):
             status = 'unchanged'
             node_data = {}
             column_diff = []
@@ -225,7 +283,7 @@ class GraphEngine:
         if previous_graph:
             all_edges.update(previous_graph.edges())
             
-        for edge in all_edges:
+        for edge in sorted(all_edges, key=lambda value: (str(value[0]), str(value[1]))):
             status = 'unchanged'
             edge_type = 'sql'
             

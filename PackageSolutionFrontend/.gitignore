@@ -1,3 +1,12 @@
+# Testing and Debugging
+__tests__/
+*.test.*
+*.spec.*
+coverage/
+.pytest_cache/
+llm_debug.txt
+validate_scenarios.py
+
 # Logs
 logs
 *.log

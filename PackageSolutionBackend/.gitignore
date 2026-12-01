@@ -1,0 +1,30 @@
+# Backend testing and debugging files
+validate_scenarios.py
+llm_debug.txt
+generate_test_doc.py
+*.docx
+*.doc
+scratch_*.py
+tests/
+__tests__/
+*.test.py
+test_*.py
+*_test.py
+.pytest_cache/
+.coverage
+htmlcov/
+coverage/
+
+# Python cache and environment
+__pycache__/
+*.py[cod]
+*$py.class
+*.log
+.env
+# Secrets and Backups
+CLI-Secrets.json
+**/CLI-Secrets.json
+backups/
+**/backups/
+*.bat
+

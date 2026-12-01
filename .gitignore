@@ -1,11 +1,35 @@
 # --------------------------
+# Testing & Debugging Files (Backend & Frontend)
+# --------------------------
+validate_scenarios.py
+PackageSolutionBackend/validate_scenarios.py
+llm_debug.txt
+PackageSolutionBackend/llm_debug.txt
+generate_test_doc.py
+PackageSolution_Testing_Documentation.docx
+scratch_*.py
+*.docx
+*.doc
+tests/
+**/tests/
+__tests__/
+**/__tests__/
+*.test.*
+*.spec.*
+test_*.py
+*_test.py
+.pytest_cache/
+.coverage
+htmlcov/
+coverage/
+
+# --------------------------
 # Frontend (React / Vite / Node)
 # --------------------------
 node_modules/
 dist/
 dist-ssr/
 build/
-coverage/
 
 # Logs
 logs
@@ -22,7 +46,7 @@ lerna-debug.log*
 .env.development.local
 .env.test.local
 .env.production.local
-# (Make sure to NOT ignore .env.example or template files if you want to push them)
+manifest-vars.yml
 
 # --------------------------
 # Backend (Python / FastAPI / Uvicorn)
@@ -30,9 +54,6 @@ lerna-debug.log*
 __pycache__/
 *.py[cod]
 *$py.class
-.pytest_cache/
-.coverage
-htmlcov/
 .tox/
 .nox/
 
@@ -59,11 +80,16 @@ ENV/
 *.sw?
 
 # --------------------------
-# SAP / Build tools
+# SAP / Build tools & CLI Secrets
 # --------------------------
 .mta/
 mta_archives/
 *.mtar
-manifest.yml
-mta.yaml
 xs-security.json
+/Backend/files_upd
+CLI-Secrets.json
+**/CLI-Secrets.json
+backups/
+**/backups/
+*.bat
+

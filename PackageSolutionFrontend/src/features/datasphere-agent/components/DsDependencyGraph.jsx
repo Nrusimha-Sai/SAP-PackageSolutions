@@ -20,27 +20,97 @@ const dagreGraph = new dagre.graphlib.Graph();
 dagreGraph.setDefaultEdgeLabel(() => ({}));
 
 const getLayoutedElements = (nodes, edges, direction = 'LR') => {
-  const isHorizontal = direction === 'LR';
-  const childNodes = nodes.filter((n) => n.type !== 'group');
-  const groupNodes = [];
+  try {
+    const isHorizontal = direction === 'LR';
+    const childNodes = nodes.filter((n) => n.type !== 'group').map((n) => ({ ...n }));
+    const groupNodes = [];
 
-  // 1. Group nodes by space
-  const spaces = {};
-  childNodes.forEach((node) => {
-    const space = node.data?.space || 'DSP_CUST_CONTENT';
-    if (!spaces[space]) spaces[space] = { nodes: [], width: 0, height: 0 };
-    spaces[space].nodes.push(node);
-  });
+    // 1. Group nodes by space
+    const spaces = {};
+    childNodes.forEach((node) => {
+      const space = node.data?.space || 'DSP_CUST_CONTENT';
+      if (!spaces[space]) spaces[space] = { nodes: [], width: 0, height: 0 };
+      spaces[space].nodes.push(node);
+    });
 
-  // 2. Internal Layout for each space
-  const PADDING = 60;
-  Object.keys(spaces).forEach((space) => {
-    const spaceGraph = new dagre.graphlib.Graph();
-    spaceGraph.setGraph({ rankdir: direction, ranksep: 100, nodesep: 60 });
-    spaceGraph.setDefaultEdgeLabel(() => ({}));
+    // 2. Internal Layout for each space
+    const PADDING = 60;
+    Object.keys(spaces).forEach((space) => {
+      const spaceGraph = new dagre.graphlib.Graph();
+      spaceGraph.setGraph({ rankdir: direction, ranksep: 100, nodesep: 60 });
+      spaceGraph.setDefaultEdgeLabel(() => ({}));
 
-    spaces[space].nodes.forEach((node) => {
-      spaceGraph.setNode(node.id, { width: 280, height: 200 });
+      spaces[space].nodes.forEach((node) => {
+        spaceGraph.setNode(node.id, { width: 280, height: 200 });
+      });
+
+      edges.forEach((edge) => {
+        const sourceNode = childNodes.find((n) => n.id === edge.source);
+        const targetNode = childNodes.find((n) => n.id === edge.target);
+        if (!sourceNode || !targetNode) return;
+
+        const sourceSpace = sourceNode.data?.space || 'DSP_CUST_CONTENT';
+        const targetSpace = targetNode.data?.space || 'DSP_CUST_CONTENT';
+
+        if (sourceSpace === space && targetSpace === space) {
+          spaceGraph.setEdge(edge.source, edge.target);
+        }
+      });
+
+      dagre.layout(spaceGraph);
+
+      let minX = Infinity,
+        minY = Infinity,
+        maxX = -Infinity,
+        maxY = -Infinity;
+
+      spaces[space].nodes.forEach((node) => {
+        const nodeWithPosition = spaceGraph.node(node.id) || { x: 140, y: 100 };
+        node.targetPosition = isHorizontal ? 'left' : 'top';
+        node.sourcePosition = isHorizontal ? 'right' : 'bottom';
+
+        const posX = nodeWithPosition.x ?? 140;
+        const posY = nodeWithPosition.y ?? 100;
+
+        const x = posX - 140;
+        const y = posY - 100;
+
+        node.position = { x, y };
+        node.parentNode = `group_${space}`;
+        node.extent = 'parent';
+
+        minX = Math.min(minX, x);
+        minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x + 280);
+        maxY = Math.max(maxY, y + 200);
+      });
+
+      if (minX === Infinity || isNaN(minX)) {
+        minX = 0;
+        minY = 0;
+        maxX = 280;
+        maxY = 200;
+      }
+
+      spaces[space].width = Math.max(300, (maxX - minX) + PADDING * 2);
+      spaces[space].height = Math.max(220, (maxY - minY) + PADDING * 2);
+
+      spaces[space].nodes.forEach((node) => {
+        node.position.x = (node.position.x || 0) - minX + PADDING;
+        node.position.y = (node.position.y || 0) - minY + PADDING;
+      });
+    });
+
+    // 3. Macro Layout for spaces
+    const macroGraph = new dagre.graphlib.Graph();
+    macroGraph.setGraph({ rankdir: direction, ranksep: 200, nodesep: 150 });
+    macroGraph.setDefaultEdgeLabel(() => ({}));
+
+    Object.keys(spaces).forEach((space) => {
+      macroGraph.setNode(space, {
+        width: spaces[space].width,
+        height: spaces[space].height,
+      });
     });
 
     edges.forEach((edge) => {
@@ -51,99 +121,41 @@ const getLayoutedElements = (nodes, edges, direction = 'LR') => {
       const sourceSpace = sourceNode.data?.space || 'DSP_CUST_CONTENT';
       const targetSpace = targetNode.data?.space || 'DSP_CUST_CONTENT';
 
-      if (sourceSpace === space && targetSpace === space) {
-        spaceGraph.setEdge(edge.source, edge.target);
+      if (sourceSpace !== targetSpace) {
+        macroGraph.setEdge(sourceSpace, targetSpace);
       }
     });
 
-    dagre.layout(spaceGraph);
+    dagre.layout(macroGraph);
 
-    let minX = Infinity,
-      minY = Infinity,
-      maxX = -Infinity,
-      maxY = -Infinity;
+    // 4. Create space parent nodes
+    Object.keys(spaces).forEach((space) => {
+      const nodeWithPosition = macroGraph.node(space);
+      const x = nodeWithPosition && !isNaN(nodeWithPosition.x) ? nodeWithPosition.x - spaces[space].width / 2 : 0;
+      const y = nodeWithPosition && !isNaN(nodeWithPosition.y) ? nodeWithPosition.y - spaces[space].height / 2 : 0;
 
-    spaces[space].nodes.forEach((node) => {
-      const nodeWithPosition = spaceGraph.node(node.id);
-      node.targetPosition = isHorizontal ? 'left' : 'top';
-      node.sourcePosition = isHorizontal ? 'right' : 'bottom';
-
-      const x = nodeWithPosition.x - 140;
-      const y = nodeWithPosition.y - 100;
-
-      node.position = { x, y };
-      node.parentNode = `group_${space}`;
-      node.extent = 'parent';
-
-      minX = Math.min(minX, x);
-      minY = Math.min(minY, y);
-      maxX = Math.max(maxX, x + 280);
-      maxY = Math.max(maxY, y + 200);
+      groupNodes.push({
+        id: `group_${space}`,
+        type: 'group',
+        position: { x, y },
+        style: {
+          width: spaces[space].width,
+          height: spaces[space].height,
+          zIndex: -1,
+        },
+        data: { label: space },
+      });
     });
 
-    if (minX === Infinity) {
-      minX = 0;
-      minY = 0;
-      maxX = 0;
-      maxY = 0;
-    }
-
-    spaces[space].width = maxX - minX + PADDING * 2;
-    spaces[space].height = maxY - minY + PADDING * 2;
-
-    spaces[space].nodes.forEach((node) => {
-      node.position.x = node.position.x - minX + PADDING;
-      node.position.y = node.position.y - minY + PADDING;
-    });
-  });
-
-  // 3. Macro Layout for spaces
-  const macroGraph = new dagre.graphlib.Graph();
-  macroGraph.setGraph({ rankdir: direction, ranksep: 200, nodesep: 150 });
-  macroGraph.setDefaultEdgeLabel(() => ({}));
-
-  Object.keys(spaces).forEach((space) => {
-    macroGraph.setNode(space, {
-      width: spaces[space].width,
-      height: spaces[space].height,
-    });
-  });
-
-  edges.forEach((edge) => {
-    const sourceNode = childNodes.find((n) => n.id === edge.source);
-    const targetNode = childNodes.find((n) => n.id === edge.target);
-    if (!sourceNode || !targetNode) return;
-
-    const sourceSpace = sourceNode.data?.space || 'DSP_CUST_CONTENT';
-    const targetSpace = targetNode.data?.space || 'DSP_CUST_CONTENT';
-
-    if (sourceSpace !== targetSpace) {
-      macroGraph.setEdge(sourceSpace, targetSpace);
-    }
-  });
-
-  dagre.layout(macroGraph);
-
-  // 4. Create space parent nodes
-  Object.keys(spaces).forEach((space) => {
-    const nodeWithPosition = macroGraph.node(space);
-    const x = nodeWithPosition.x - spaces[space].width / 2;
-    const y = nodeWithPosition.y - spaces[space].height / 2;
-
-    groupNodes.push({
-      id: `group_${space}`,
-      type: 'group',
-      position: { x, y },
-      style: {
-        width: spaces[space].width,
-        height: spaces[space].height,
-        zIndex: -1,
-      },
-      data: { label: space },
-    });
-  });
-
-  return { nodes: [...groupNodes, ...childNodes], edges };
+    return { nodes: [...groupNodes, ...childNodes], edges };
+  } catch (err) {
+    console.error('Dagre layout failed, falling back to standard grid layout:', err);
+    const fallbackNodes = nodes.map((n, i) => ({
+      ...n,
+      position: n.position && !isNaN(n.position.x) ? n.position : { x: (i % 4) * 320, y: Math.floor(i / 4) * 220 }
+    }));
+    return { nodes: fallbackNodes, edges };
+  }
 };
 
 function DsDependencyGraph({ data }) {

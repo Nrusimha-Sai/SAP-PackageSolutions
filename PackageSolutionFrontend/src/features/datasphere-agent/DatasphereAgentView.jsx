@@ -12,6 +12,8 @@ import DsDependencyGraph from './components/DsDependencyGraph';
 import DsPreviewModal from './components/DsPreviewModal';
 import DsToast from './components/DsToast';
 import DsExportModal from './components/DsExportModal';
+import DsKpiReviewPanel from './components/DsKpiReviewPanel';
+import { DatasphereCLIFetchModal } from './components/DatasphereCLIFetchModal';
 
 import './styles/datasphere-agent.css';
 
@@ -41,7 +43,13 @@ const DatasphereAgentView = ({ sharedFile, setSharedFile, collapseSidebar }) => 
     handlePrevMatch,
     closePreview,
     toast,
+    kpiPlan,
+    showKpiReview,
+    setKpiPlan,
+    handleKpiApply,
+    handleKpiReject,
     handleFileUpload,
+    handleCliObjectLoaded,
     handleInstruction,
     handleUndo,
     handleRedo,
@@ -49,6 +57,8 @@ const DatasphereAgentView = ({ sharedFile, setSharedFile, collapseSidebar }) => 
   } = useDsAgent();
 
   const [isExportModalOpen, setIsExportModalOpen] = React.useState(false);
+  const [isCliFetchModalOpen, setIsCliFetchModalOpen] = React.useState(false);
+
 
   const handleExportClick = () => {
     collapseSidebar?.();
@@ -73,7 +83,7 @@ const DatasphereAgentView = ({ sharedFile, setSharedFile, collapseSidebar }) => 
       className="ds-agent-root"
       style={{
         padding: 'clamp(14px, 2.5vw, 24px)',
-        paddingBottom: 48,
+        paddingBottom: 16,
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
@@ -156,41 +166,100 @@ const DatasphereAgentView = ({ sharedFile, setSharedFile, collapseSidebar }) => 
               isProcessing={isProcessing}
               uploadedFileName={uploadedFileName}
             />
-            {/* TEMP: Download Output JSON button — commented out
+
+            {/* ── Datasphere CLI Direct Fetch Trigger ── */}
             <button
-              onClick={async () => {
-                try {
-                  const DS_BACKEND_URL = import.meta.env.VITE_DS_AGENT_API_URL || (import.meta.env.DEV ? 'http://localhost:8000/api/ds' : '/api/ds');
-                  const res = await fetch(`${DS_BACKEND_URL}/export`);
-                  if (!res.ok) throw new Error("No output JSON available");
-                  const data = await res.json();
-                  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = uploadedFileName ? uploadedFileName.replace('.json', '_updated.json') : "DatasphereExport_updated.json";
-                  a.click();
-                  URL.revokeObjectURL(url);
-                } catch (e) {
-                  alert("Failed to download output JSON. Please ensure a file is loaded and processed.");
-                }
+              onClick={() => {
+                collapseSidebar?.();
+                setIsCliFetchModalOpen(true);
               }}
+              title="Fetch CSN JSON directly from SAP Datasphere tenant via CLI"
               style={{
                 marginTop: 10,
                 width: '100%',
-                padding: '8px',
-                background: 'var(--blue-6)',
-                color: 'white',
-                border: 'none',
+                padding: '9px 14px',
+                background: 'var(--bg-strip)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-glass)',
                 borderRadius: 'var(--r-md)',
-                cursor: 'pointer'
+                cursor: 'pointer',
+                fontSize: 13,
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                transition: 'var(--t-fast)',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = 'var(--border-focus)';
+                e.currentTarget.style.background = 'var(--bg-card-hover)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = 'var(--border-glass)';
+                e.currentTarget.style.background = 'var(--bg-strip)';
               }}
             >
-              Download Updated Objects File
+              <span style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--blue-6)' }}>&gt;_</span>
+              Fetch via Datasphere CLI (RADH_S3P)
             </button>
-            */}
+
+            {/* ── Dev-only: Download Updated Objects File ── */}
+
+            {import.meta.env.DEV && (
+              <button
+                onClick={async () => {
+                  try {
+                    const DS_BACKEND_URL = import.meta.env.VITE_DS_AGENT_API_URL || 'http://localhost:8000/api/ds';
+                    const res = await fetch(`${DS_BACKEND_URL}/export`);
+                    if (!res.ok) throw new Error('No output JSON available');
+                    const data = await res.json();
+                    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = uploadedFileName
+                      ? uploadedFileName.replace('.json', '_updated.json')
+                      : 'DatasphereExport_updated.json';
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  } catch (e) {
+                    alert('Failed to download output JSON. Please ensure a file is loaded and processed.');
+                  }
+                }}
+                title="Download the current modified JSON (dev mode only)"
+                style={{
+                  marginTop: 10,
+                  width: '100%',
+                  padding: '8px 12px',
+                  background: 'linear-gradient(135deg, #1d4ed8, #2563eb)',
+                  color: 'white',
+                  border: '1px solid rgba(255,255,255,0.15)',
+                  borderRadius: 'var(--r-md)',
+                  cursor: 'pointer',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  letterSpacing: 0.2,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                }}
+              >
+                <span style={{ fontSize: 15 }}>⬇</span>
+                Download Updated Objects File
+                <span style={{
+                  fontSize: 10,
+                  background: 'rgba(255,255,255,0.2)',
+                  borderRadius: 4,
+                  padding: '1px 5px',
+                  marginLeft: 2,
+                }}>DEV</span>
+              </button>
+            )}
 
           </div>
+
 
           {/* 2. Instruction */}
           <div
@@ -453,6 +522,25 @@ const DatasphereAgentView = ({ sharedFile, setSharedFile, collapseSidebar }) => 
         isOpen={isExportModalOpen}
         onClose={() => setIsExportModalOpen(false)}
         originalFilename={uploadedFileName}
+      />
+
+      {/* ── CLI Direct Fetch Modal ── */}
+      <DatasphereCLIFetchModal
+        isOpen={isCliFetchModalOpen}
+        onClose={() => setIsCliFetchModalOpen(false)}
+        onSuccess={(result) => {
+          handleCliObjectLoaded(result);
+        }}
+      />
+
+
+      {/* ── KPI Review Panel ── */}
+      <DsKpiReviewPanel
+        show={showKpiReview}
+        plan={kpiPlan}
+        graphData={graphData}
+        onApprove={handleKpiApply}
+        onReject={handleKpiReject}
       />
     </div>
   );

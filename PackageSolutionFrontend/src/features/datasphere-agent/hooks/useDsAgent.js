@@ -30,6 +30,10 @@ export default function useDsAgent() {
   /* ── toast state ── */
   const [toast, setToast] = useState(null);
 
+  /* ── kpi planning state ── */
+  const [kpiPlan, setKpiPlan] = useState(null);
+  const [showKpiReview, setShowKpiReview] = useState(false);
+
   const showToast = useCallback((message, type) => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 4000);
@@ -145,14 +149,39 @@ export default function useDsAgent() {
     }
   }, []);
 
+  const handleCliObjectLoaded = useCallback(
+    async (cliResult) => {
+      if (!cliResult?.file) {
+        showToast('CLI fetch returned no file data', 'error');
+        return;
+      }
+      // Send the CLI JSON file to POST /api/ds/upload — the SAME endpoint used by GitHub imports.
+      // This is the single canonical ingestion path, ensuring identical behavior.
+      await handleFileUpload([cliResult.file]);
+      setUploadedFileName(cliResult.fileName || cliResult.technical_name || 'CLI Object');
+      showToast(
+        `Loaded '${cliResult.technical_name || 'Object'}' via Datasphere CLI into session`,
+        'success',
+      );
+    },
+    [handleFileUpload, showToast],
+  );
+
   const handleInstruction = useCallback(
     async (instruction) => {
       setIsProcessing(true);
       setError(null);
       try {
         const data = await api.sendInstruction(instruction);
-        setGraphData(data.graph);
-        showToast('Instruction applied successfully!', 'success');
+        
+        if (data.response_type === 'KPI_PLAN') {
+          setKpiPlan(data.kpi_plan);
+          setShowKpiReview(true);
+          showToast('Generated KPI Plan for review', 'success');
+        } else {
+          setGraphData(data.graph);
+          showToast('Instruction applied successfully!', 'success');
+        }
       } catch (err) {
         setError(err.response?.data?.detail || err.message);
         showToast('Failed to apply instruction', 'error');
@@ -162,6 +191,28 @@ export default function useDsAgent() {
     },
     [showToast],
   );
+
+  const handleKpiApply = useCallback(async (approvedPlan) => {
+    setIsProcessing(true);
+    setError(null);
+    try {
+      const data = await api.applyKpiPlan(approvedPlan);
+      setGraphData(data.graph);
+      showToast('KPI Plan applied successfully!', 'success');
+      setShowKpiReview(false);
+      setKpiPlan(null);
+    } catch (err) {
+      setError(err.response?.data?.detail || err.message);
+      showToast('Failed to apply KPI Plan', 'error');
+    } finally {
+      setIsProcessing(false);
+    }
+  }, [showToast]);
+
+  const handleKpiReject = useCallback(() => {
+    setShowKpiReview(false);
+    setKpiPlan(null);
+  }, []);
 
   const handleUndo = useCallback(async () => {
     try {
@@ -253,10 +304,15 @@ export default function useDsAgent() {
     handleNextMatch,
     handlePrevMatch,
     closePreview,
-    // toast
-    toast,
+    // kpi planning
+    kpiPlan,
+    showKpiReview,
+    setKpiPlan,
+    handleKpiApply,
+    handleKpiReject,
     // handlers
     handleFileUpload,
+    handleCliObjectLoaded,
     handleInstruction,
     handleUndo,
     handleRedo,

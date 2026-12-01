@@ -79,7 +79,16 @@ def _route_provider(provider: str, model: str, system_prompt: str, user_prompt: 
     
     if "gemini" in provider_lower:
         return _call_gemini(model, system_prompt, user_prompt)
-        
+
+    elif "openai" in provider_lower:
+        return _call_openai_compatible(
+            url="https://api.openai.com/v1/chat/completions",
+            api_key=config.OPENAI_API_KEY,
+            model=model,
+            system_prompt=system_prompt,
+            user_prompt=user_prompt
+        )
+
     elif "groq" in provider_lower:
         return _call_openai_compatible(
             url="https://api.groq.com/openai/v1/chat/completions",

@@ -31,6 +31,42 @@ class JSONModifier:
             
         return new_data
 
+    @staticmethod
+    def generate_kpi_patches(ent_id: str, col: str, label: str, formula: str) -> list[dict]:
+        """
+        Generates the standard 3 patches required to add a new KPI (calculated measure)
+        to a Datasphere JSON model.
+        """
+        return [
+            {
+                "op": "add",
+                "path": f"/definitions/{ent_id}/elements/{col}",
+                "value": {
+                    "@EndUserText.label": label,
+                    "@AnalyticsDetails.measureType": {"#": "CALCULATION"},
+                    "@Aggregation.default": {"#": formula}
+                }
+            },
+            {
+                "op": "add",
+                "path": f"/definitions/{ent_id}/query/SELECT/columns/-",
+                "value": { "xpr": [formula], "as": col }
+            },
+            {
+                "op": "add",
+                "path": f"/businessLayerDefinitions/{ent_id}/measures/{col}",
+                "value": {
+                    "text": label,
+                    "measureType": "AnalyticModelMeasureType.CalculatedMeasure",
+                    "isAuxiliary": False,
+                    "formulaRaw": formula,
+                    "formula": formula,
+                    "elements": {}
+                }
+            }
+        ]
+
+
     def _handle_rename_business_name(self, new_data, column_id, new_label):
         old_label = None
         actual_column_id = column_id

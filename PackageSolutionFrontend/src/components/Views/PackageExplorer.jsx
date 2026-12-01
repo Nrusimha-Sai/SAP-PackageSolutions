@@ -78,12 +78,18 @@ const PackageExplorer = ({ setActiveTab, setSharedFile, collapseSidebar }) => {
     setIsSending(true);
     const peUrl = import.meta.env.VITE_PE_BACKEND_URL || (import.meta.env.DEV ? 'http://localhost:8000/api/pe' : '/api/pe');
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout fallback
+
     try {
       const res = await fetch(`${peUrl}/pulljson`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ kpi_names: [selectedKpi.name] }),
+        signal: controller.signal
       });
+
+      clearTimeout(timeoutId);
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -109,7 +115,11 @@ const PackageExplorer = ({ setActiveTab, setSharedFile, collapseSidebar }) => {
       }
     } catch (err) {
       console.warn('[Send to Agent] Failed:', err);
-      setToast(err.message || `Failed to fetch file for "${selectedKpi.name}".`);
+      let errorMsg = err.message || `Failed to fetch file for "${selectedKpi.name}".`;
+      if (err.name === 'AbortError') {
+        errorMsg = 'Connection timed out. The backend or GitHub API is not responding.';
+      }
+      setToast(errorMsg);
       setTimeout(() => setToast(null), 5000);
     } finally {
       setIsSending(false);

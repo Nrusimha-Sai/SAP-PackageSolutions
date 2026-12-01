@@ -28,7 +28,7 @@ const dashboardsData = [
       'Highlights cost breakdowns to identify areas for operational efficiency.'
     ],
     priceUSD: 6000,
-    fileName: 'ProfitAndLoss.json',
+    fileName: 'ZFI_AM_HIERARCHY_NET.json',
   },
   {
     id: 'balance-sheet',
@@ -42,7 +42,7 @@ const dashboardsData = [
       "Supports working capital analysis and structural financial stability checks."
     ],
     priceUSD: 6000,
-    fileName: 'BalanceSheet.json',
+    fileName: 'ZFI_AM_BalanceSheet.json',
   },
   {
     id: 'trial-balance',
@@ -56,7 +56,7 @@ const dashboardsData = [
       'Groups accounts logically to streamline period-end audit and reporting processes.'
     ],
     priceUSD: 4000,
-    fileName: 'TrialBalance.json',
+    fileName: 'ZFI_AM_TrialBalance (5).json',
   },
   {
     id: 'accounts-receivable',
@@ -70,7 +70,7 @@ const dashboardsData = [
       'Tracks Days Sales Outstanding (DSO) trends to measure collection efficiency.'
     ],
     priceUSD: 6000,
-    fileName: 'AccountsReceivable.json',
+    fileName: 'ZSA_AM_AR_AGEING_07.json',
   },
   {
     id: 'accounts-payable',
@@ -84,7 +84,7 @@ const dashboardsData = [
       'Tracks Days Payable Outstanding (DPO) to manage working capital outflows.'
     ],
     priceUSD: 6000,
-    fileName: 'AccountsPayable.json',
+    fileName: 'ZPU_FV_AP_AM.json',
   },
 
   /* ──────────────────────── ORDER TO CASH ──────────────────────── */
@@ -100,7 +100,7 @@ const dashboardsData = [
       'Identifies bottlenecks in order processing, shipping, or last-mile execution.'
     ],
     priceUSD: 3000,
-    fileName: 'DeliveryLeadTime.json',
+    fileName: 'ZSA_AM_SO_PROCESSING_TIME.json',
   },
   {
     id: 'sales-revenue',
@@ -114,7 +114,7 @@ const dashboardsData = [
       'Analyzes net revenue trends by factoring in discounts, returns, and currency fluctuations.'
     ],
     priceUSD: 3000,
-    fileName: 'SalesRevenue.json',
+    fileName: 'ZSA_AM_SalesRevenue.json',
   },
   {
     id: 'days-sales-outstanding',
@@ -128,7 +128,7 @@ const dashboardsData = [
       'Helps treasury and risk teams forecast cash flows and assess credit policies.'
     ],
     priceUSD: 5000,
-    fileName: 'DaysSalesOutstanding.json',
+    fileName: 'ZSA_AM_DSO1.json',
   },
   {
     id: 'customer-performance',
@@ -142,7 +142,7 @@ const dashboardsData = [
       'Calculates customer-level profitability by deducting the cost to serve from total revenue.'
     ],
     priceUSD: 3000,
-    fileName: 'CustomerPerformance.json',
+    fileName: 'ZSA_AM_MONTHLY_SALES_CUST_PRODUCT.json',
   },
   {
     id: 'material-performance',
@@ -156,7 +156,7 @@ const dashboardsData = [
       'Calculates material margins by deducting the cost of goods sold from product revenue.'
     ],
     priceUSD: 3000,
-    fileName: 'MaterialPerformance.json',
+    fileName: 'ZSA_AM_MONTHLY_SALES_CUST_PRODUCT.json',
   },
 
   /* ──────────────────────── INVENTORY ──────────────────────── */
@@ -172,7 +172,7 @@ const dashboardsData = [
       'Triggers low-stock alerts to prevent out-of-stock scenarios and production delays.'
     ],
     priceUSD: 5000,
-    fileName: 'StockOnHand.json',
+    fileName: 'Z_I_AM_FastSlow.json',
   },
   {
     id: 'stock-overview',
@@ -186,7 +186,7 @@ const dashboardsData = [
       'Supports period-end inventory reconciliation and general warehouse management.'
     ],
     priceUSD: 5000,
-    fileName: 'StockOverview.json',
+    fileName: 'AM_OS_CS (1).json',
   },
 
   /* ──────────────────────── PROCURE TO PAY ──────────────────────── */
@@ -202,7 +202,7 @@ const dashboardsData = [
       'Ensures sourcing compliance and identifies opportunities for volume discounts.'
     ],
     priceUSD: 2000,
-    fileName: 'SpendAnalysis.json',
+    fileName: 'PURCHASE_KPI_1347.json',
   },
   {
     id: 'supplier-score-card',
@@ -216,7 +216,7 @@ const dashboardsData = [
       'Categorizes top and bottom performing suppliers to manage supply chain risk.'
     ],
     priceUSD: 3000,
-    fileName: 'SupplierScoreCard.json',
+    fileName: 'PURCHASE_KPI_10_AM.json',
   }
 ];
 

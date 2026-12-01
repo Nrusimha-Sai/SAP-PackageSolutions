@@ -13,11 +13,35 @@ This document outlines all the available endpoints in the unified backend, runni
 | Endpoint | Method | Description |
 |---|---|---|
 | `/api/ds/upload` | `POST` | Uploads one or more `.json` files, bundles them, and builds the initial graph state. |
-| `/api/ds/instruct` | `POST` | Accepts a natural language instruction (`{ "instruction": "string" }`) and uses the LLM to patch the current JSON state. |
+| `/api/ds/instruct` | `POST` | Accepts a natural language instruction (`{ "instruction": "string" }`) and uses the multi-tier LLM agent. Returns either `{ "response_type": "PATCHES", "patches": [...] }` (applied instantly) or `{ "response_type": "KPI_PLAN", "kpi_plan": {...} }` (requires user approval). |
+| `/api/ds/kpi-apply` | `POST` | Accepts an approved `KpiPlan` object and translates it into JSON patches applied to the `based_on` entity. |
 | `/api/ds/export` | `GET` | Returns the current (modified) JSON state. |
 | `/api/ds/state` | `GET` | Returns an object containing both the `original_json` and `current_json`. |
 | `/api/ds/undo` | `POST` | Undoes the last instruction patch applied. |
 | `/api/ds/redo` | `POST` | Redoes the last instruction patch reverted. |
+
+### Datasphere CLI Direct Automation Endpoints
+**Prefix:** `/api/ds/cli`
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/api/ds/cli/status` | `GET` | Returns Node.js version, `@sap/datasphere-cli` version, cache status, supported object types, secrets status. |
+| `/api/ds/cli/init-cache` | `POST` | Initializes / refreshes command cache schema with the target Datasphere tenant. |
+| `/api/ds/cli/objects` | `GET` | Lists deployed objects in space by type (e.g., `space_id=RADH_S3P`, `object_type=analytic-models`). |
+| `/api/ds/cli/read` | `POST` | Reads live CSN JSON definition directly from SAP Datasphere space into canvas session. |
+| `/api/ds/cli/update` | `POST` | Performs live backup -> writes CSN temp file -> executes `datasphere objects <type> update` -> post-update verify -> temp cleanup -> audit log. |
+| `/api/ds/cli/rollback` | `POST` | Restores object state in Datasphere using a previous live backup CSN file. |
+
+### The Enterprise LLM Fallback Chain (6 Tiers)
+The `/api/ds/instruct` endpoint utilizes a highly resilient, cost-optimized 6-tier LLM fallback chain:
+
+1. **Tier 1 (Instant / Free):** Local Regex Engine. Catches standard renaming and formula patterns instantly (0ms latency, zero cost).
+2. **Tier 2 (Primary):** `gemini-2.5-flash`. High capability via Google GenAI.
+3. **Tier 3 (Primary Fallback):** `gemini-2.5-flash-lite`.
+4. **Tier 4 (Groq Enterprise Fast):** `openai/gpt-oss-20b`. Ultra-fast fallback using Groq Enterprise OSS models.
+5. **Tier 5 (Groq Enterprise Quality):** `openai/gpt-oss-120b`. High-quality Groq fallback.
+6. **Tier 6 (OpenRouter Last Resort):** `google/gemma-3-12b-it:free` and `mistralai/mistral-7b-instruct:free`. Reliable free-tier models as a final safety net.
+
 
 ---
 

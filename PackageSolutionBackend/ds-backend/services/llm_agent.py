@@ -1,453 +1,625 @@
+import json
 import os
-from google import genai
-from google.genai import types
+import re
+import time
+import logging
 from pydantic import BaseModel, Field
+from services.kpi_scenario_engine import KpiScenarioEngine
+
+logger = logging.getLogger(__name__)
+
+# ─── Pydantic schema ──────────────────────────────────────────────────────────
 
 class JSONPatch(BaseModel):
-    op: str = Field(description="The operation to perform (add, remove, replace, move, copy, test)")
-    path: str = Field(description="A JSON Pointer to the value being operated on. E.g. /definitions/0/name")
-    value: str | int | bool | dict | list | None = Field(default=None, description="The value to apply. Optional depending on op.")
+    op: str = Field(
+        description=(
+            "Patch op: 'add', 'remove', 'replace', "
+            "'rename_key', 'rename_business_name', 'replace_string'."
+        )
+    )
+    path: str = Field(
+        default="",
+        description="JSON Pointer path. Empty string for 'rename_business_name'.",
+    )
+    value: str | int | bool | dict | list | None = Field(default=None)
+    column: str | None = Field(
+        default=None,
+        description="Only for 'rename_business_name': the technical column ID.",
+    )
 
-class PatchList(BaseModel):
-    patches: list[JSONPatch]
+
+class KpiMeasure(BaseModel):
+    technical_name: str = Field(description="e.g. AVG_SPEND_PER_UNIT")
+    business_name: str = Field(description="e.g. Avg Spend per Unit")
+    formula: str = Field(description='e.g. "SPEND" / CASE WHEN "Amount" = 0 THEN NULL ELSE "Amount" END')
+    aggregation: str = Field(description="SUM, AVG, MIN, MAX, COUNT, or FORMULA")
+    description: str = Field(description="Plain English explanation of what this measure calculates")
+
+
+class KpiEntity(BaseModel):
+    technical_name: str = Field(description="e.g. PURCHASE_KPI")
+    business_name: str = Field(description="e.g. Purchase KPI")
+    entity_type: str = Field(description="ANALYTICAL_FACT or ANALYTICAL_CUBE")
+    based_on: str = Field(description="Exact entity ID from the schema to add calculated fields to")
+    measures: list[KpiMeasure]
+    dimensions: list[str] = Field(description="List of existing column IDs to include as dimensions")
+    rationale: str = Field(description="Why these fields and formulas were chosen, referencing actual column names")
+
+
+# ─── System Prompt ────────────────────────────────────────────────────────────
+
+SYSTEM_PROMPT = """\
+You are an expert SAP Datasphere JSON metadata transformation engine.
+Read the user instruction and the schema summary, then decide:
+1. Standard JSON modification -> response_type="PATCHES"
+2. Complex KPI / calculated field generation -> response_type="KPI_PLAN"
+
+=== MODE 1: STANDARD MODIFICATION (response_type="PATCHES") ===
+Translate a plain-English instruction into JSON patch operations for a Datasphere Objects file.
+
+SUPPORTED OPS:
+1. add    - insert/overwrite. Use '-' to append to array.
+2. remove - delete key at path.
+3. replace - overwrite existing scalar.
+4. rename_key - rename an object key (technical name change). "value" = new key name.
+5. rename_business_name - set "column" to technical name, "value" to new label, "path" to "".
+6. replace_string - "value" = {"search": "OLD", "replace": "NEW"}.
+
+PATH RULES:
+- RFC 6902 JSON Pointer: leading '/', segments separated by '/'.
+- Use '*' to match all keys at that depth.
+- Use '-' to append to array.
+- Prefer specific entity IDs from schema_summary over '*'.
+
+DATASPHERE STRUCTURE:
+- definitions/{entity_id}/elements/{COL}: {"@EndUserText.label": "...", ...}
+- definitions/{entity_id}/query/SELECT/columns: array, append with '-'
+- businessLayerDefinitions/{entity_id}/measures/{COL}: {"text": "...", "measureType": "...", "formulaRaw": "..."}
+- businessLayerDefinitions/{entity_id}/attributes/{COL}: {"text": "..."}
+
+SPACE CHANGE:
+  {"op":"replace_string","path":"/space","value":{"search":"OLD","replace":"NEW"}}
+  {"op":"replace_string","path":"/definitions/*/space","value":{"search":"OLD","replace":"NEW"}}
+
+=== MODE 2: KPI GENERATION (response_type="KPI_PLAN") ===
+Trigger: user says "generate a KPI", "create a KPI", "build a calculated measure", "calculated column", or describes a complex formula.
+IMPORTANT: ALL requests to create a calculated column or calculated measure MUST use MODE 2. Never use Mode 1 for this.
+
+Rules:
+1. Analyze the schema_summary. Always prefer Analytical Model entities (dataCategory: CUBE or ANALYTICAL_CUBE). NEVER apply KPIs to tables or standard views if an Analytical Model is present.
+2. In "based_on", use the EXACT entity ID from the schema (this is where fields will be added).
+3. FORMULA DERIVATION RULES:
+   - If a 'MATCHED KPI SCENARIO — FORMULA IS MANDATORY' block is present in your context, you MUST use that exact formula verbatim in the 'formula' and 'formulaRaw' fields. Do NOT rewrite it or substitute columns not listed in the formula.
+   - If NO matched scenario block is present, derive the formula yourself by analyzing the schema columns. Think step by step:
+     a. What does the user want to calculate?
+     b. Which columns in the schema are relevant?
+     c. What mathematical/SQL operations are needed (arithmetic, aggregation, window functions, conditionals)?
+     d. Does the formula need OVER(PARTITION BY ...) for per-group calculations?
+     e. Are there division-by-zero risks that need CASE WHEN or NULLIF guards?
+4. Use ONLY column names that actually exist in the schema_summary provided at runtime. HANA identifier syntax is mandatory: double-quote the identifier only, for example "COLUMN_NAME". NEVER wrap a column name in curly braces, square brackets, backticks, or a template token. `"{COLUMN_NAME}"` is invalid; the only valid form is `"COLUMN_NAME"`.
+5. If a 'MATCHED KPI SCENARIO — FORMULA IS MANDATORY' block is present: use the MANDATORY FORMULA as-is. It is pre-validated. Do NOT apply your own SAP accounting logic on top of it.
+6. For "average per X" or "ratio per group" calculations:
+   - If it means average WITHIN each group: use SUM("col") OVER(PARTITION BY "group_col") / COUNT("group_col") OVER(PARTITION BY "group_col")
+   - If it means simple ratio: use "numerator_col" / CASE WHEN "denominator_col" = 0 THEN NULL ELSE "denominator_col" END
+7. For conditional logic (e.g. categorizing documents, applying thresholds): use CASE WHEN ... THEN ... ELSE ... END
+8. For "reasoning", provide a concise summary of maximum 2 lines (under 35 words) explaining the KPI purpose. Never write long paragraphs.
+
+Use ONLY column names that actually appear in the schema_summary provided at runtime.
+
+OUTPUT FORMAT: Return ONLY valid JSON. No markdown fences, no extra text.
+
+If MODE 1 (PATCHES):
+{"response_type": "PATCHES", "patches": [{"op": "...", "path": "...", "value": "..."}]}
+
+If MODE 2 (KPI_PLAN):
+{"response_type": "KPI_PLAN", "kpi_plan": {"kpi_name": "KPI name", "reasoning": "Max 2-line summary of KPI purpose", "entities": [{"technical_name": "ENTITY_ID", "business_name": "Human Name", "entity_type": "ANALYTICAL_FACT", "based_on": "EXISTING_ENTITY_ID", "dimensions": ["COL1"], "rationale": "Why chosen", "measures": [{"technical_name": "COL_NAME", "business_name": "Human Name", "formula": "\"COL1\" / CASE WHEN \"COL2\" = 0 THEN NULL ELSE \"COL2\" END", "aggregation": "FORMULA", "description": "What it calculates"}]}]}}
+"""
+
+
+# ─── Schema compressor (token optimiser) ─────────────────────────────────────
+
+def _compress_schema(schema_summary: dict, max_entities: int = 15) -> dict:
+    priority, secondary = [], []
+    for eid, edata in schema_summary.items():
+        t = edata.get("type", "")
+        if "Analytical Model" in t:
+            priority.insert(0, (eid, edata))
+        elif "Fact" in t or "Graphical" in t:
+            priority.append((eid, edata))
+        else:
+            secondary.append((eid, edata))
+    selected = dict((priority + secondary)[:max_entities])
+    compressed = {}
+    for eid, edata in selected.items():
+        compressed[eid] = {
+            "type": edata.get("type"),
+            "label": edata.get("label"),
+            "space": edata.get("space"),
+            "elements": edata.get("elements", [])[:20],
+        }
+    return compressed
+
+
+# ─── Tier 1: Local rule engine ────────────────────────────────────────────────
+
+def _local_rules(instruction: str, schema_summary: dict) -> list[dict] | None:
+    inst = instruction.strip()
+    lower = inst.lower()
+
+    def _find_target_entity() -> str:
+        for eid, edata in schema_summary.items():
+            if edata.get("type") == "Analytical Model":
+                return eid
+        for eid, edata in schema_summary.items():
+            t = edata.get("type", "")
+            if "Fact" in t or "Graphical" in t:
+                return eid
+        return "*"
+
+    m = re.search(
+        r'(?:change|rename|set|update)\s+(?:the\s+)?business\s+name\s+(?:of\s+)?(?:column\s+)?([a-zA-Z0-9_.]+)\s+to\s+(.+)',
+        inst, re.IGNORECASE,
+    )
+    if m:
+        col = m.group(1).strip()
+        new_label = m.group(2).strip().strip('"\'')
+        return [
+            {"op": "rename_business_name", "column": col, "value": new_label, "path": ""},
+            {"op": "rename_business_name", "column": col.upper(), "value": new_label, "path": ""},
+        ]
+
+    m = re.search(
+        r'(?:change|rename|set|update)\s+(?:the\s+)?technical\s+name\s+(?:of\s+)?(?:column\s+)?([a-zA-Z0-9_.]+)\s+to\s+([a-zA-Z0-9_]+)',
+        inst, re.IGNORECASE,
+    )
+    if m:
+        old_col, new_col = m.group(1).strip(), m.group(2).strip()
+        return [
+            {"op": "rename_key", "path": f"/definitions/*/elements/{old_col}", "value": new_col},
+            {"op": "rename_key", "path": f"/businessLayerDefinitions/*/attributes/{old_col}", "value": new_col},
+            {"op": "rename_key", "path": f"/businessLayerDefinitions/*/measures/{old_col}", "value": new_col},
+        ]
+
+    m = re.search(
+        r'(?:create\s+a?\s*)?calculated\s+(?:column|measure)\s+(?:named\s+)?["\']?([a-zA-Z0-9_]+)["\']?'
+        r'\s+with\s+(?:the\s+)?business\s+name\s+["\']?([^"\']+)["\']?\s*using\s+(?:the\s+)?formula\s*[:\-]?\s*(.+)',
+        inst, re.IGNORECASE | re.DOTALL,
+    )
+    if m:
+        col_name = m.group(1).strip().upper()
+        col_label = m.group(2).strip()
+        formula = m.group(3).strip().rstrip('\\').strip()
+        target = _find_target_entity()
+        return [
+            {"op": "add", "path": f"/definitions/{target}/elements/{col_name}",
+             "value": {"@EndUserText.label": col_label,
+                       "@AnalyticsDetails.measureType": {"#": "CALCULATION"},
+                       "@Aggregation.default": {"#": formula}}},
+            {"op": "add", "path": f"/definitions/{target}/query/SELECT/columns/-",
+             "value": {"xpr": [formula], "as": col_name}},
+            {"op": "add", "path": f"/businessLayerDefinitions/{target}/measures/{col_name}",
+             "value": {"text": col_label,
+                       "measureType": "AnalyticModelMeasureType.CalculatedMeasure",
+                       "isAuxiliary": False,
+                       "formulaRaw": formula,
+                       "formula": formula,
+                       "elements": {}}},
+        ]
+
+    m = re.search(
+        r'(?:add\s+)?(?:a\s+)?calculated\s+(?:column|measure)\s+(?:named\s+)?["\']?([a-zA-Z0-9_]+)["\']?\s+with\s+(?:the\s+)?formula\s*[:\-]?\s*(.+)',
+        inst, re.IGNORECASE | re.DOTALL,
+    )
+    if m:
+        col_name = m.group(1).strip().upper()
+        formula = m.group(2).strip()
+        target = _find_target_entity()
+        return [
+            {"op": "add", "path": f"/definitions/{target}/elements/{col_name}",
+             "value": {"@EndUserText.label": col_name.replace("_", " ").title(),
+                       "@AnalyticsDetails.measureType": {"#": "CALCULATION"},
+                       "@Aggregation.default": {"#": formula}}},
+            {"op": "add", "path": f"/definitions/{target}/query/SELECT/columns/-",
+             "value": {"xpr": [formula], "as": col_name}},
+            {"op": "add", "path": f"/businessLayerDefinitions/{target}/measures/{col_name}",
+             "value": {"text": col_name.replace("_", " ").title(),
+                       "measureType": "AnalyticModelMeasureType.CalculatedMeasure",
+                       "isAuxiliary": False,
+                       "formulaRaw": formula,
+                       "formula": formula,
+                       "elements": {}}},
+        ]
+
+    if "standard hana table" in lower or "remove delta lake" in lower or "remove hdlf" in lower:
+        patches = [
+            {"op": "remove", "path": "/definitions/*/@DataWarehouse.persistence.hdlf.tableFormat"},
+            {"op": "remove", "path": "/definitions/*/@DataWarehouse.delta"},
+        ]
+        for eid in schema_summary:
+            patches.append({"op": "remove", "path": f"/definitions/{eid}_Delta"})
+        return patches
+
+    return None
+
+
+# ─── LLM provider callers ─────────────────────────────────────────────────────
+
+def _call_gemini(api_key: str, model: str, system_prompt: str, user_message: str) -> str:
+    from google import genai
+    from google.genai import types
+    client = genai.Client(api_key=api_key)
+    response = client.models.generate_content(
+        model=model,
+        contents=user_message,
+        config=types.GenerateContentConfig(
+            system_instruction=system_prompt,
+            response_mime_type="application/json",
+            temperature=0.0,
+        ),
+    )
+    return response.text
+
+
+def _call_groq(api_key: str, model: str, system_prompt: str, user_message: str) -> str:
+    """Call Groq via raw httpx — no openai package required."""
+    import httpx
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt + "\n\nIMPORTANT: Your entire response must be a single valid JSON object. No markdown, no prose."},
+            {"role": "user", "content": user_message},
+        ],
+        "temperature": 0.0,
+        "max_tokens": 4096,
+    }
+    with httpx.Client(timeout=60.0) as client:
+        r = client.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+        )
+    if not r.is_success:
+        raise RuntimeError(f"Groq {r.status_code}: {r.text[:500]}")
+    return r.json()["choices"][0]["message"]["content"]
+
+
+def _call_openai(api_key: str, model: str, system_prompt: str, user_message: str) -> str:
+    """Call OpenAI directly via httpx."""
+    import httpx
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt + "\n\nIMPORTANT: Your entire response must be a single valid JSON object. No markdown, no prose."},
+            {"role": "user", "content": user_message},
+        ],
+        "temperature": 0.0,
+        "response_format": {"type": "json_object"},
+    }
+    with httpx.Client(timeout=60.0) as client:
+        r = client.post(
+            "https://api.openai.com/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+        )
+    if not r.is_success:
+        raise RuntimeError(f"OpenAI {r.status_code}: {r.text[:500]}")
+    return r.json()["choices"][0]["message"]["content"]
+
+
+def _call_openrouter(api_key: str, model: str, system_prompt: str, user_message: str) -> str:
+    """Call OpenRouter via httpx — access to 200+ models including free ones."""
+    import httpx
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt + "\n\nIMPORTANT: Your entire response must be a single valid JSON object. No markdown, no prose."},
+            {"role": "user", "content": user_message},
+        ],
+        "temperature": 0.0,
+        "max_tokens": 4096,
+    }
+    with httpx.Client(timeout=60.0) as client:
+        r = client.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": "https://packagesolution.app",
+                "X-Title": "DS Agent",
+            },
+            json=payload,
+        )
+    if not r.is_success:
+        raise RuntimeError(f"OpenRouter {r.status_code}: {r.text[:500]}")
+    return r.json()["choices"][0]["message"]["content"]
+
+
+def _enforce_scenario_formula(
+    kpi_plan: dict,
+    scenario_match: dict,
+    resolved_formula: str,
+    log_fn=None,
+) -> dict:
+    """
+    Layer 3 post-processor: forcibly replaces the formula in the LLM-generated
+    KPI_PLAN with the pre-validated formula from the scenario knowledge base.
+    This runs regardless of what the LLM produced, guaranteeing the correct formula.
+    """
+    if not kpi_plan or not resolved_formula:
+        return kpi_plan
+
+    scenario_col   = scenario_match.get("column_name", "")
+    scenario_bname = scenario_match.get("business_name", "")
+
+    entities = kpi_plan.get("entities", [])
+    for entity in entities:
+        measures = entity.get("measures", [])
+        if not measures:
+            continue
+        # Replace the formula on the FIRST measure (the one directly requested)
+        first = measures[0]
+        old_formula = first.get("formula", "")
+        first["formula"]    = resolved_formula
+        first["formulaRaw"] = resolved_formula
+        # Align technical and business names if not already set correctly
+        if scenario_col and (not first.get("technical_name") or first.get("technical_name") == "CALCULATED_COLUMN"):
+            first["technical_name"] = scenario_col
+        if scenario_bname and (not first.get("business_name") or first.get("business_name") == "Calculated Column"):
+            first["business_name"] = scenario_bname
+
+        if log_fn:
+            log_fn(
+                f"[Scenario Enforcer] Formula replaced:\n"
+                f"  LLM had: {old_formula}\n"
+                f"  Enforced: {resolved_formula}"
+            )
+        break  # Only patch the first entity's first measure
+
+    return kpi_plan
+
+
+def _normalize_hana_identifier_quotes(kpi_plan: dict) -> dict:
+    """Repair the common LLM placeholder form `"{COLUMN}"` to HANA `"COLUMN"`."""
+    if not isinstance(kpi_plan, dict):
+        return kpi_plan
+
+    for entity in kpi_plan.get("entities", []):
+        if not isinstance(entity, dict):
+            continue
+        for measure in entity.get("measures", []):
+            if not isinstance(measure, dict):
+                continue
+            for key in ("formula", "formulaRaw"):
+                formula = measure.get(key)
+                if isinstance(formula, str):
+                    measure[key] = re.sub(r'"\{([^{}"]+)\}"', r'"\1"', formula)
+    return kpi_plan
+
+
+def _parse_response(raw: str) -> dict:
+    """Parse LLM response into a structured dict.
+    Resilient: handles markdown fences, infers response_type if missing.
+    """
+    raw = raw.strip()
+    # Strip markdown code fences if present
+    if raw.startswith("```"):
+        raw = re.sub(r"^```(?:json)?\s*", "", raw)
+        raw = re.sub(r"\s*```$", "", raw)
+    data = json.loads(raw)
+    # Auto-infer response_type if LLM forgot to include it
+    if "response_type" not in data:
+        if "kpi_plan" in data:
+            data["response_type"] = "KPI_PLAN"
+        elif "patches" in data:
+            data["response_type"] = "PATCHES"
+        else:
+            raise ValueError(
+                f"LLM response has neither 'response_type', 'patches', nor 'kpi_plan'. "
+                f"Keys found: {list(data.keys())}"
+            )
+    return data
+
+
+# ─── Agent class ──────────────────────────────────────────────────────────────
 
 class LLMAgent:
+    """
+    Multi-tier LLM agent with automatic fallback:
+      Tier 1  -> Local regex rules (free, instant)
+      Tier 2  -> OpenAI GPT-4o-mini (fast, reliable JSON)
+      Tier 3  -> OpenAI GPT-4o (high capability)
+      Tier 4  -> Gemini Flash (primary Google model)
+      Tier 5  -> Groq OSS-120B (enterprise fallback)
+      Tier 6  -> Groq OSS-20B (fast Groq fallback)
+      Final   -> Human-readable error (all LLMs exhausted)
+    """
+
     def __init__(self):
-        import os
         from dotenv import load_dotenv
-        
-        # Force load .env right here to bypass uvicorn spawn issues on Windows
         env_path = os.path.join(os.path.dirname(__file__), '..', '.env')
+        local_env_path = os.path.join(os.path.dirname(__file__), '..', '.env.local')
         root_env_path = os.path.join(os.path.dirname(__file__), '..', '..', '.env')
         if os.path.exists(root_env_path):
-            load_dotenv(dotenv_path=root_env_path)
+            load_dotenv(dotenv_path=root_env_path, override=True)
         if os.path.exists(env_path):
-            load_dotenv(dotenv_path=env_path)
-        load_dotenv() # Fallback to standard environment
-        
-        api_key = os.environ.get("GEMINI_API_KEY")
-        if not api_key:
-            raise ValueError(f"CRITICAL: API Key not found! Checked {root_env_path} and {env_path}")
-            
-        self.client = genai.Client(api_key=api_key)
-        self.model_name = "gemini-2.0-flash" # Use 2.0-flash which is widely available and has huge free tier quotas
-        self.openai_api_key = os.environ.get("OPENAI_API_KEY")
-        self.grok_api_key = os.environ.get("GROK_API_KEY")
+            load_dotenv(dotenv_path=env_path, override=True)
+        if os.path.exists(local_env_path):
+            load_dotenv(dotenv_path=local_env_path, override=True)
+        load_dotenv(override=True)
 
-    def _log_debug(self, msg):
-        with open('llm_debug.txt', 'a') as f:
-            f.write(msg + '\n')
+        self.scenario_engine = KpiScenarioEngine()
 
-    def generate_patches(self, instruction: str, schema_summary: dict) -> list[dict]:
-        import json
-        
-        inst_lower = instruction.lower()
-        self._log_debug(f"--- NEW INSTRUCTION: {instruction} ---")
-        
-        if "replace" in inst_lower and "space" in inst_lower:
-            import re
-            print("Mock: Intercepted Space change")
-            match = re.search(r'space\s+(.+)', instruction, re.IGNORECASE)
-            if match:
-                new_space = match.group(1).strip()
-                self._log_debug(f"Mock hit: Space to {new_space}")
-                return [
-                    { "op": "replace_string", "path": "/space", "value": { "search": "S3X", "replace": new_space } },
-                    { "op": "replace_string", "path": "/definitions/*/space", "value": { "search": "S3X", "replace": new_space } }
-                ]
-        elif "replace" in inst_lower and "connection" in inst_lower:
-            import re
-            print("Mock: Intercepted Connection change")
-            match = re.search(r'connection\s+(.+)', instruction, re.IGNORECASE)
-            if match:
-                new_connection = match.group(1).strip()
-                self._log_debug(f"Mock hit: connection to {new_connection}")
-                return [
-                    { "op": "replace_string", "path": "/definitions/*/editorSettings/uiModel", "value": { "search": "S3X_Training_2026_1", "replace": new_connection } },
-                    { "op": "replace_string", "path": "/editorSettings/*/uiModel", "value": { "search": "S3X_Training_2026_1", "replace": new_connection } }
-                ]
+        # Dynamic fallback chain: prioritize active OpenAI, Gemini, and Groq keys
+        self.fallback_chain = [
+            ("openai", "gpt-4o-mini", "OPENAI_API_KEY"),
+            ("openai", "gpt-4o", "OPENAI_API_KEY"),
+            ("gemini", os.environ.get("PRIMARY_MODEL", "gemini-3.6-flash"), "GEMINI_API_KEY"),
+            ("gemini", "gemini-2.5-flash", "GEMINI_API_KEY"),
+            ("groq", "openai/gpt-oss-120b", "GROQ_API_KEY"),
+            ("groq", "openai/gpt-oss-20b", "GROQ_API_KEY"),
+            ("groq", "llama-3.1-8b-instant", "GROQ_API_KEY"),
+            ("openrouter", "mistralai/mistral-7b-instruct:free", "OPENROUTER_API_KEY"),
+        ]
 
-        elif "standard hana table" in inst_lower or "remove delta lake" in inst_lower:
-            print("Mock: Intercepted remove DELTA_LAKE instruction")
-            patches = [
-                { "op": "remove", "path": "/definitions/*/@DataWarehouse.persistence.hdlf.tableFormat" },
-                { "op": "remove", "path": "/definitions/*/@DataWarehouse.delta" }
-            ]
-            if schema_summary:
-                for entity_id in schema_summary.keys():
-                    patches.append({ "op": "remove", "path": f"/definitions/{entity_id}_Delta" })
-            return patches
-                
-        elif "create a new" in inst_lower and "named" in inst_lower:
-            import re
-            print("Mock: Intercepted new entity creation")
-            match = re.search(r'create a new (kpi|analytic model|model|dimension view|dimension|view) named ([a-zA-Z0-9_]+)', instruction, re.IGNORECASE)
-            if match:
-                requested_type = match.group(1).lower()
-                new_name = match.group(2).upper()
-                
-                # Dynamically set the correct SAP Modeling Pattern
-                modeling_pattern = "ANALYTICAL_FACT"
-                if "model" in requested_type or "cube" in requested_type:
-                    modeling_pattern = "ANALYTICAL_CUBE"
-                elif "dimension" in requested_type:
-                    modeling_pattern = "ANALYTICAL_DIMENSION"
-                
-                # 1. Determine which type of base object we should look for
-                target_base_types = ["Table", "entityNode"] # Default for KPIs and Dimensions
-                if modeling_pattern == "ANALYTICAL_CUBE":
-                    target_base_types = ["Fact View", "Graphical View", "Table"] # Prefer Facts for Analytic Models
+    def _log(self, msg: str):
+        try:
+            with open("llm_debug.txt", "a", encoding="utf-8") as f:
+                f.write(f"[{time.strftime('%H:%M:%S')}] {msg}\n")
+        except Exception:
+            pass
 
-                # 2. Find the appropriate base object
-                base_table = "UNKNOWN_SOURCE"
-                if schema_summary:
-                    if modeling_pattern == "ANALYTICAL_CUBE":
-                        # Prioritize finding a Fact View or Graphical View first
-                        for entity_id, entity_data in schema_summary.items():
-                            entity_type = entity_data.get("type", "")
-                            if "Fact" in entity_type or "Graphical" in entity_type:
-                                base_table = entity_id
-                                break
-                        # If still not found, fallback to Table
-                        if base_table == "UNKNOWN_SOURCE":
-                            for entity_id, entity_data in schema_summary.items():
-                                if "Table" in entity_data.get("type", ""):
-                                    base_table = entity_id
-                                    break
-                    else:
-                        # For KPIs and Dimensions, just find a Table
-                        for entity_id, entity_data in schema_summary.items():
-                            if "Table" in entity_data.get("type", "") or "entityNode" in entity_data.get("type", ""):
-                                base_table = entity_id
-                                break
-                                
-                    # Ultimate fallback
-                    if base_table == "UNKNOWN_SOURCE" and schema_summary:
-                        base_table = list(schema_summary.keys())[0]
+    def _call_provider(self, provider: str, model: str, api_key: str,
+                       system_prompt: str, user_message: str) -> str:
+        if provider == "openai":
+            return _call_openai(api_key, model, system_prompt, user_message)
+        elif provider == "gemini":
+            return _call_gemini(api_key, model, system_prompt, user_message)
+        elif provider == "groq":
+            return _call_groq(api_key, model, system_prompt, user_message)
+        elif provider == "openrouter":
+            return _call_openrouter(api_key, model, system_prompt, user_message)
+        raise ValueError(f"Unknown provider: {provider}")
 
-                # 3. Pick a column from the base table
-                base_col = "UNKNOWN_COLUMN"
-                if base_table in schema_summary:
-                    elements = schema_summary[base_table].get("elements", [])
-                    if elements:
-                        base_col = elements[0]
 
-                # 4. Construct the Elements block and SELECT projection based on the pattern
-                elements_block = {}
-                query_columns = []
-                
-                if modeling_pattern == "ANALYTICAL_DIMENSION":
-                    # Dimensions require a KEY attribute, not a measure
-                    elements_block = {
-                        "Dim_Key": {
-                            "type": "cds.String",
-                            "length": 500,
-                            "key": True,
-                            "@EndUserText.label": f"Key ({base_col})"
-                        }
-                    }
-                    query_columns = [
-                        { "ref": [base_col], "as": "Dim_Key" }
-                    ]
-                elif modeling_pattern == "ANALYTICAL_CUBE":
-                    # Analytic Models usually just pass through the measure from the Fact view
-                    elements_block = {
-                        "Base_Metric": {
-                            "type": "cds.Integer",
-                            "@EndUserText.label": f"Metric ({base_col})",
-                            "@AnalyticsDetails.measureType": { "#": "BASE" },
-                            "@Aggregation.default": { "#": "SUM" }
-                        }
-                    }
-                    query_columns = [
-                        { "ref": [base_col], "as": "Base_Metric" }
-                    ]
-                else: # ANALYTICAL_FACT (KPI)
-                    # Facts usually calculate the measure on top of a base table
-                    elements_block = {
-                        "Base_Metric": {
-                            "type": "cds.Integer",
-                            "@EndUserText.label": f"Count of {base_col}",
-                            "@AnalyticsDetails.measureType": { "#": "BASE" },
-                            "@Aggregation.default": { "#": "SUM" }
-                        }
-                    }
-                    query_columns = [
-                        { 
-                            "func": "COUNT",
-                            "args": [{"ref": [base_col]}],
-                            "as": "Base_Metric" 
-                        }
-                    ]
-                        
-                self._log_debug(f"Mock hit: create new entity {new_name} ({modeling_pattern}) based on {base_table} using {base_col}")
-                
-                return [
-                    { "op": "add", "path": f"/definitions/{new_name}", "value": {
-                        "kind": "entity",
-                        "@EndUserText.label": new_name.title(),
-                        "elements": elements_block,
-                        "@ObjectModel.modelingPattern": {
-                            "#": modeling_pattern
-                        },
-                        "@ObjectModel.supportedCapabilities": [
-                            { "#": "DATA_STRUCTURE" }
-                        ],
-                        "@DataWarehouse.editorType": {
-                            "#": "DWCQueryModelEditor"
-                        },
-                        "query": {
-                            "SELECT": {
-                                "from": {
-                                    "ref": [base_table]
-                                },
-                                "columns": query_columns
-                            }
-                        }
-                    }}
-                ]
+    def generate_action(self, instruction: str, schema_summary: dict, conversation_history: list[dict] = None) -> dict:
+        # Reload .env so any freshly pasted API keys take effect immediately
+        from dotenv import load_dotenv
+        env_path = os.path.join(os.path.dirname(__file__), '..', '.env')
+        local_env_path = os.path.join(os.path.dirname(__file__), '..', '.env.local')
+        root_env_path = os.path.join(os.path.dirname(__file__), '..', '..', '.env')
+        if os.path.exists(root_env_path):
+            load_dotenv(dotenv_path=root_env_path, override=True)
+        if os.path.exists(env_path):
+            load_dotenv(dotenv_path=env_path, override=True)
+        if os.path.exists(local_env_path):
+            load_dotenv(dotenv_path=local_env_path, override=True)
+        load_dotenv(override=True)
 
-        elif "calculated column" in inst_lower and "with formula" in inst_lower:
-            import re
-            print("Mock: Intercepted generic calculated column instruction")
-            match = re.search(r'column\s+([a-zA-Z0-9_]+)\s+with formula\s+(.+)', instruction, re.IGNORECASE)
-            if match:
-                col_name = match.group(1).upper()
-                formula = match.group(2).strip()
-                
-                # Gather all known elements from schema summary to identify columns
-                known_elements = set()
-                target_entity = "*"
-                
-                # First pass: collect elements and try to find Analytical Model
-                for entity_id, entity_data in schema_summary.items():
-                    if isinstance(entity_data, dict):
-                        if 'elements' in entity_data:
-                            for el in entity_data['elements']:
-                                known_elements.add(el.upper())
-                        
-                        if entity_data.get("type") == "Analytical Model":
-                            target_entity = entity_id
-                            
-                # Fallback if no Analytical Model exists
-                if target_entity == "*":
-                    for entity_id, entity_data in schema_summary.items():
-                        if isinstance(entity_data, dict):
-                            node_type = entity_data.get("type", "")
-                            if "Fact" in node_type or "Graphical" in node_type:
-                                target_entity = entity_id
-                                break
+        self._log(f"\n{'='*60}")
+        self._log(f"INSTRUCTION: {instruction}")
 
-                # Find all potential column names in the formula
-                words = re.findall(r'[a-zA-Z_][a-zA-Z0-9_]*', formula)
-                unique_words = list(dict.fromkeys(words))
-                
-                ast_elements = {}
-                placeholder_idx = 0
-                formula_ast = formula
-                
-                for word in unique_words:
-                    if word.upper() in known_elements:
-                        ast_elements[str(placeholder_idx)] = {
-                            "operandType": "AnalyticModelCalculatedMeasureOperandType.Element",
-                            "key": word
-                        }
-                        # Use regex word boundaries to safely replace column name with placeholder
-                        formula_ast = re.sub(rf'\b{word}\b', f'[{placeholder_idx}]', formula_ast, flags=re.IGNORECASE)
-                        placeholder_idx += 1
+        # Tier 1: Local rules (no LLM cost)
+        local_result = _local_rules(instruction, schema_summary)
+        if local_result is not None:
+            self._log(f"[Tier 1 - Local] -> {len(local_result)} patch(es)")
+            return {"type": "PATCHES", "patches": local_result}
 
-                self._log_debug(f"Mock hit: calc column {col_name} = {formula} -> {formula_ast} for {target_entity}")
-                return [
-                    { "op": "add", "path": f"/definitions/{target_entity}/elements/{col_name}", "value": {
-                        "@EndUserText.label": col_name.title(),
-                        "@AnalyticsDetails.measureType": { "#": "CALCULATION" },
-                        "@Aggregation.default": { "#": "FORMULA" }
-                    }},
-                    { "op": "add", "path": f"/definitions/{target_entity}/query/SELECT/columns/-", "value": {
-                        "xpr": [formula],
-                        "as": col_name
-                    }},
-                    { "op": "add", "path": f"/businessLayerDefinitions/{target_entity}/measures/{col_name}", "value": {
-                        "text": col_name.title(),
-                        "measureType": "AnalyticModelMeasureType.CalculatedMeasure",
-                        "isAuxiliary": False,
-                        "formulaRaw": formula,
-                        "formula": formula_ast,
-                        "elements": ast_elements
-                    }}
-                ]
-            else:
-                return []
-        elif "is_completed" in inst_lower:
-            print("Mock: Intercepted boolean instruction")
-            return [
-                { "op": "add", "path": "/definitions/*/elements/IS_COMPLETED", "value": {
-                    "@EndUserText.label": "Is Completed",
-                    "@AnalyticsDetails.measureType": None
-                }}
-            ]
-        elif "business name" in inst_lower and "to" in inst_lower:
-            import re
-            print("Mock: Intercepted business name change")
-            match = re.search(r'column\s+([a-zA-Z0-9_]+)\s+to\s+(.+)', instruction, re.IGNORECASE)
-            if match:
-                col_name = match.group(1).upper()
-                col_name_orig = match.group(1)
-                new_label = match.group(2).strip()
-                self._log_debug(f"Mock hit: business name {col_name} to {new_label}")
-                return [
-                    { "op": "rename_business_name", "column": col_name, "value": new_label },
-                    { "op": "rename_business_name", "column": col_name_orig, "value": new_label }
-                ]
-            else:
-                return []
-        elif "technical name" in inst_lower and "to" in inst_lower:
-            import re
-            print("Mock: Intercepted technical name change (Alias)")
-            match = re.search(r'column\s+([a-zA-Z0-9_]+)\s+to\s+([a-zA-Z0-9_]+)', instruction, re.IGNORECASE)
-            if match:
-                old_col = match.group(1).upper()
-                old_col_orig = match.group(1)
-                new_col = match.group(2).upper()
-                new_col_orig = match.group(2)
-                self._log_debug(f"Mock hit: technical name {old_col} to {new_col}")
-                return [
-                    { "op": "rename_key", "path": f"/definitions/*/elements/{old_col}", "value": new_col },
-                    { "op": "rename_key", "path": f"/businessLayerDefinitions/*/attributes/{old_col}", "value": new_col },
-                    { "op": "rename_key", "path": f"/businessLayerDefinitions/*/measures/{old_col}", "value": new_col },
-                    { "op": "rename_key", "path": f"/definitions/*/elements/{old_col_orig}", "value": new_col_orig },
-                    { "op": "rename_key", "path": f"/businessLayerDefinitions/*/attributes/{old_col_orig}", "value": new_col_orig },
-                    { "op": "rename_key", "path": f"/businessLayerDefinitions/*/measures/{old_col_orig}", "value": new_col_orig }
-                ]
-            else:
-                return []
-        elif "rename" in inst_lower and "to" in inst_lower:
-            import re
-            print("Mock: Intercepted generic rename")
-            match = re.search(r'rename\s+([a-zA-Z0-9_]+)\s+to\s+(.+)', instruction, re.IGNORECASE)
-            if match:
-                old_col = match.group(1).upper()
-                old_col_orig = match.group(1)
-                new_label = match.group(2).strip()
-                self._log_debug(f"Mock hit: rename {old_col} to {new_label}")
-                return [
-                    { "op": "rename_business_name", "column": old_col, "value": new_label },
-                    { "op": "rename_business_name", "column": old_col_orig, "value": new_label }
-                ]
-            else:
-                return []
+        self._log("[Tier 1 - Local] No match. Escalating to LLM chain...")
+        compressed = _compress_schema(schema_summary)
 
-            
-        prompt = f"""
-        You are an expert system that refactors SAP Datasphere JSON metadata files.
-        You are given an instruction from a user to modify a JSON file.
-        You must return valid JSON Patch (RFC 6902) operations to achieve this.
+        # Format conversation history (last 7 turns)
+        history_text = ""
+        if conversation_history:
+            recent_turns = conversation_history[-7:]
+            history_text = "\n\n=== RECENT CONVERSATION HISTORY (Last 7 Turns) ===\n"
+            for i, turn in enumerate(recent_turns, 1):
+                u_inst = turn.get("instruction", "")
+                a_summary = turn.get("summary", "")
+                history_text += f"Turn {i}: User: \"{u_inst}\" | Action: {a_summary}\n"
+            history_text += "Please maintain context consistency with the conversation above.\n"
 
-        User Instruction: "{instruction}"
+        # ── Layer 1: Scenario matching ──────────────────────────────────────────
+        dynamic_system_prompt = SYSTEM_PROMPT
+        scenario_match = self.scenario_engine.match_scenario(instruction, schema_summary)
+        resolved_formula = None
 
-        Available Entities and their top-level keys in the current JSON (schema summary):
-        {json.dumps(schema_summary, indent=2)}
-
-        Ensure the path uses valid JSON pointers based on generic Datasphere structure. 
-        If the instruction is 'Rename column Gross_Amount to Total_Revenue', you might return:
-        {{
-          "patches": [
-            {{ "op": "replace", "path": "/*/elements/*/technicalName", "value": "Total_Revenue" }}
-          ]
-        }}
-        If the instruction is 'add a calculated column X with formula Y', you MUST add it to three locations using "add":
-        1. "/definitions/*/elements/X" (with @AnalyticsDetails.measureType = CALCULATION)
-        2. "/definitions/*/query/SELECT/columns/-" (append to the SELECT columns array with "xpr" and "as": "X")
-        3. "/businessLayerDefinitions/*/measures/X" (with measureType = AnalyticModelMeasureType.CalculatedMeasure)
-        
-        If the instruction is 'change business name of column X to Y', use the custom "rename_business_name" op:
-        1. {{"op": "rename_business_name", "column": "X", "value": "Y"}}
-
-        If the instruction is 'rename technical name of column X to Y', use the custom "rename_key" op to change the top-level keys but preserve internal attribute mapping (Option B Alias):
-        1. {{"op": "rename_key", "path": "/definitions/*/elements/X", "value": "Y"}}
-        2. {{"op": "rename_key", "path": "/businessLayerDefinitions/*/attributes/X", "value": "Y"}}
-        3. {{"op": "rename_key", "path": "/businessLayerDefinitions/*/measures/X", "value": "Y"}}
-        
-        Note: The actual modifier engine supports wildcards '*' in the path to apply changes across all matching structures.
-        You MUST return ONLY a valid JSON object with a single "patches" array. Do not return markdown blocks.
-        """
-        
-        if self.openai_api_key:
-            return self._generate_patches_openai(prompt)
-        elif self.grok_api_key:
-            return self._generate_patches_grok(prompt)
+        if scenario_match:
+            resolved_formula = (
+                scenario_match.get("resolved_formula")
+                or scenario_match.get("formula_template", "")
+            )
+            # Inject guidance into system prompt (Layer 1)
+            guidance = self.scenario_engine.format_scenario_prompt_guidance(scenario_match)
+            dynamic_system_prompt += guidance
+            self._log(
+                f"[Scenario Tool] Matched: {scenario_match['scenario_id']} "
+                f"({scenario_match['catalog_kpi']}) score={scenario_match['score']:.1f}"
+            )
         else:
-            self._log_debug("No API keys provided for OpenAI or Grok.")
-            return []
+            self._log("[Scenario Tool] No predefined scenario match.")
 
-    def _generate_patches_openai(self, prompt: str) -> list[dict]:
-        import json
-        import urllib.request
-        
-        self._log_debug("Sending to OpenAI API...")
-        try:
-            req = urllib.request.Request(
-                "https://api.openai.com/v1/chat/completions",
-                data=json.dumps({
-                    "model": "gpt-4o",
-                    "messages": [{"role": "user", "content": prompt}],
-                    "temperature": 0.1,
-                    "response_format": { "type": "json_object" }
-                }).encode('utf-8'),
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {self.openai_api_key}"
-                }
+        # ── Layer 2: Inject formula directly into user message ───────────────
+        # The user message is parsed with higher attention than the system prompt,
+        # so repeating the formula here significantly increases compliance.
+        formula_directive = ""
+        if scenario_match and resolved_formula:
+            formula_directive = (
+                f"\n\n=== PRE-VALIDATED FORMULA — COPY VERBATIM ===\n"
+                f"Business Name  : {scenario_match['business_name']}\n"
+                f"Technical Name : {scenario_match['column_name']}\n"
+                f"Formula (EXACT): {resolved_formula}\n"
+                f"YOU MUST place the formula above into 'formula' and 'formulaRaw' EXACTLY as shown.\n"
+                f"Do NOT substitute columns. Do NOT rewrite using DebitCreditCode or any other pattern.\n"
+                f"==================================================="
             )
-            with urllib.request.urlopen(req, timeout=15) as response:
-                result = json.loads(response.read().decode('utf-8'))
-                content = result['choices'][0]['message']['content']
-                self._log_debug(f"OpenAI Response: {content}")
-                data = json.loads(content)
-                return data.get("patches", [])
-        except Exception as ex:
-            self._log_debug(f"OpenAI Exception: {ex}")
-            if self.grok_api_key:
-                self._log_debug("Falling back to Grok API...")
-                return self._generate_patches_grok(prompt)
-            else:
-                self._log_debug("Both OpenAI and Gemini exhausted.")
-                return []
 
-    def _generate_patches_grok(self, prompt: str) -> list[dict]:
-        import json
-        import urllib.request
-        
-        self._log_debug("Sending to Grok API...")
-        try:
-            req = urllib.request.Request(
-                "https://api.x.ai/v1/chat/completions",
-                data=json.dumps({
-                    "model": "grok-beta",
-                    "messages": [{"role": "user", "content": prompt + "\n\nProvide response in JSON format only without markdown formatting."}],
-                    "temperature": 0.1
-                }).encode('utf-8'),
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {self.grok_api_key}"
-                }
-            )
-            with urllib.request.urlopen(req, timeout=15) as response:
-                result = json.loads(response.read().decode('utf-8'))
-                content = result['choices'][0]['message']['content']
-                self._log_debug(f"Grok Response: {content}")
-                
-                content = content.strip()
-                if content.startswith("```json"):
-                    content = content[7:]
-                elif content.startswith("```"):
-                    content = content[3:]
-                if content.endswith("```"):
-                    content = content[:-3]
-                content = content.strip()
-                
-                data = json.loads(content)
-                return data.get("patches", [])
-        except Exception as ex:
-            self._log_debug(f"Grok Exception: {ex}")
-            return []
+        user_message = (
+            f"User instruction: {instruction}\n\n"
+            f"Schema summary (compressed):\n{json.dumps(compressed, indent=2)}"
+            f"{history_text}"
+            f"{formula_directive}"
+        )
+
+        last_error = None
+        for idx, (provider, model, key_env) in enumerate(self.fallback_chain, start=2):
+            api_key = os.environ.get(key_env, "").strip()
+            if not api_key:
+                self._log(f"[Tier {idx} - {provider}/{model}] SKIPPED: {key_env} not set")
+                continue
+
+            if provider == "openrouter" and not api_key.startswith("sk-or-"):
+                self._log(f"[Tier {idx} - {provider}/{model}] SKIPPED: {key_env} is not an OpenRouter key (must start with sk-or-)")
+                continue
+
+            self._log(f"[Tier {idx} - {provider}/{model}] Calling...")
+            try:
+                raw = self._call_provider(provider, model, api_key, dynamic_system_prompt, user_message)
+                self._log(f"[Tier {idx}] Raw response:\n{raw}")
+                data = _parse_response(raw)
+                response_type = data.get("response_type", "PATCHES")
+
+                if response_type == "KPI_PLAN":
+                    self._log(f"[Tier {idx}] -> KPI_PLAN returned")
+                    kpi_plan = data.get("kpi_plan", {})
+
+                    # ── Layer 3: Post-process — force formula even if LLM ignored directive ──
+                    if scenario_match and resolved_formula:
+                        kpi_plan = _enforce_scenario_formula(
+                            kpi_plan,
+                            scenario_match,
+                            resolved_formula,
+                            self._log,
+                        )
+
+                    # Providers occasionally emit template-style identifiers
+                    # such as "{Material}". Datasphere HANA formulas require
+                    # plain double-quoted identifiers instead.
+                    kpi_plan = _normalize_hana_identifier_quotes(kpi_plan)
+
+                    return {"type": "KPI_PLAN", "kpi_plan": kpi_plan}
+                else:
+                    patches = data.get("patches", [])
+                    self._log(f"[Tier {idx}] -> {len(patches)} PATCHES returned")
+                    return {"type": "PATCHES", "patches": patches}
+
+            except Exception as ex:
+                last_error = ex
+                self._log(f"[Tier {idx} - {provider}/{model}] FAILED: {type(ex).__name__}: {ex}")
+                continue  # try next provider in chain
+
+        # All LLMs exhausted
+        self._log(f"[EXHAUSTED] All providers failed. Last error: {last_error}")
+        raise RuntimeError(
+            "All AI providers are currently unavailable. Please try again in a moment, "
+            "or use an explicit instruction "
+            "(e.g. 'change business name of column X to Y').\n"
+            f"Last error: {last_error}"
+        )
+
+

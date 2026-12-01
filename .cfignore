@@ -1,22 +1,71 @@
+# Testing & Debugging Files (Backend & Frontend)
+validate_scenarios.py
+**/validate_scenarios.py
+PackageSolutionBackend/validate_scenarios.py
+llm_debug.txt
+**/llm_debug.txt
+PackageSolutionBackend/llm_debug.txt
+generate_test_doc.py
+**/generate_test_doc.py
+PackageSolution_Testing_Documentation.docx
+*.docx
+*.doc
+scratch_*.py
+**/tests/
+tests/
+**/__tests__/
+__tests__/
+**/test-results/
+**/playwright-report/
+**/cypress/screenshots/
+**/cypress/videos/
+**/.nyc_output/
+*.test.*
+*.spec.*
+test_*.py
+*_test.py
+.pytest_cache/
+**/.pytest_cache/
+.coverage
+**/.coverage
+htmlcov/
+**/htmlcov/
+coverage/
+**/coverage/
+
+# Documentation & Guides
+*.md
+api_agreement.md
+consolidation_guide.md
+
 # Ignore Python build artifacts and cache
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 venv/
+.venv/
 .env
- 
-# Ignore node_modules (the frontend build process handles these before push)
+.env.local
+.env.*.local
+
+# Ignore node_modules
 frontend/node_modules/
+PackageSolutionFrontend/node_modules/
 node_modules/
- 
-# Ignore frontend source (we only deploy the dist folder for the frontend)
+
+# Ignore frontend source files (only deploy production dist folder)
 frontend/src/
 frontend/public/
 frontend/index.html
 frontend/eslint.config.js
 frontend/vite.config.js
- 
+PackageSolutionFrontend/src/
+PackageSolutionFrontend/public/
+PackageSolutionFrontend/index.html
+PackageSolutionFrontend/eslint.config.js
+PackageSolutionFrontend/vite.config.js
+
 # General Git and IDE ignores
 .git/
 .vscode/
@@ -25,5 +74,11 @@ frontend/vite.config.js
 *.log
 mta_archives/
 *.mtar
-# Ignore git data
-.git/
+CLI-Secrets.json
+**/CLI-Secrets.json
+backups/
+**/backups/
+*.bat
+
+scratch_find_tests.py
+scratch_update.py
